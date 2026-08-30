@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# worktree — add a sibling git worktree for <branch>, open a shell in it, and
+# remove it on exit (unless another session is still inside it).
+set -euo pipefail
+
+branch=$1
+# Anchor to the main worktree even when run from inside a worktree (avoid chained links).
+base=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+dir="$(dirname "$base")/$(basename "$base")-${branch##*/}"
+
+if [ -d "$dir" ]; then
+  # Same leaf name across branches maps to one dir; reuse only the matching branch's.
+  current=$(git -C "$dir" symbolic-ref --quiet --short HEAD || true)
+  [ "$current" = "$branch" ] \
+    || { echo "worktree: '$dir' is checked out to '${current:-detached HEAD}', not '$branch'" >&2; exit 1; }
+else
+  # Check out the branch, else create it; on failure show the first error, not the fallback's misleading one.
+  err=$(git worktree add --relative-paths "$dir" "$branch" 2>&1) \
+    || git worktree add --relative-paths -b "$branch" "$dir" 2>/dev/null \
+    || { printf '%s\n' "$err" >&2; exit 1; }
+fi
+
+( cd "$dir" && exec "$SHELL" ) || true
+
+# Leave the worktree in place if another session's cwd is still inside it; ours has
+# already exited. git refuses removal if there's uncommitted work, so nothing is discarded.
+for p in /proc/[0-9]*/cwd; do
+  case "$(readlink "$p" 2>/dev/null)" in "$dir"|"$dir"/*) exit 0 ;; esac
+done
+git worktree remove "$dir"

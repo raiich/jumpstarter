@@ -4,9 +4,26 @@
 .env.*
 *.pem
 *.key
-*.local.json
+CLAUDE.local.md
+.devcontainer/gateway/acl/allowed-domains.local.acl
 .idea/
 .vscode/
-.claude/agent-memory-local/
-.claude/scheduled_tasks.lock
-.github
+.devcontainer/ssh/*
+!.devcontainer/ssh/.gitkeep
+
+# Claude Code writes its runtime state (auth, history, projects, ...) into
+# claude-home/ alongside the tracked template assets.
+claude-home/.credentials.json
+claude-home/.last-cleanup
+claude-home/.last-update-result.json
+claude-home/agent-memory-local
+claude-home/backups
+claude-home/cache
+claude-home/file-history
+claude-home/history.jsonl
+claude-home/plugins
+claude-home/projects
+claude-home/session-env
+claude-home/sessions
+claude-home/settings.local.json
+claude-home/shell-snapshots

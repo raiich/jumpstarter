@@ -1,12 +1,20 @@
+# Default project name: containers become my-devcontainer-{workspace,gateway}-1,
+# so `up` needs no COMPOSE_PROJECT_NAME. The env var still overrides it
+# (one container per scope).
+name: my-devcontainer
+
 services:
   # Egress gateway: attached to both networks, so it is the only bridge from the
   # internal network to the internet.
   gateway:
     image: ubuntu/squid:6.6-24.04_edge@sha256:8a3baed477e2c282ab8aa5edad442f69873246964f225c5c2ae8364b6610963c
-    # Policy mounted read-only; squid reads it once at startup.
+    # Policy mounted read-only; squid reads it once at startup. acl/ is a
+    # directory mount: the gitignored allowed-domains.local.acl inside it may be
+    # absent (squid logs one startup ERROR and treats it as empty), and files
+    # added or replaced on the host stay visible, unlike per-file bind mounts.
     volumes:
       - ./gateway/squid.conf:/etc/squid/squid.conf:ro
-      - ./gateway/allowed-domains.acl:/etc/squid/allowed-domains.acl:ro
+      - ./gateway/acl:/etc/squid/acl:ro
     networks:
       - internal
       - external
@@ -19,10 +27,31 @@ services:
       context: ./workspace
       dockerfile: Dockerfile
     volumes:
-      # Mount the project's PARENT so each project gets its real path /workspaces/<dirname>
-      # (matching workspaceFolder), keeping Claude's per-path projects/ & memory/ from colliding.
-      # Trade-off: sibling dirs are also exposed read/write — egress is locked, local files aren't.
-      - ../..:/workspaces:cached
+      # The scope directory — the parent directory this .devcontainer is
+      # symlinked into, holding the target repos. Each repo keeps a stable
+      # path /workspaces/<dirname>, so Claude's per-path projects/ & memory/
+      # don't collide; repos with the same dirname under different scopes map
+      # to the same container path and therefore share that per-path state.
+      # Trade-off: everything under the scope is exposed read/write — egress is
+      # locked, local files aren't.
+      - ..:/workspaces:cached
+      # The template's claude-home/ as the user-level config dir (~/.claude), so
+      # Claude Code reads and writes it in every repo: rule / skill / settings
+      # changes made at runtime land in the checkout, and auth/state survive
+      # container recreation. Not named .claude in the checkout, so a checkout
+      # placed inside a scope is not also picked up as project-level config
+      # (which would load every rule twice). The source goes through the local
+      # claude-home symlink (-> ../claude-home), which resolves back to the
+      # checkout even when .devcontainer itself is a symlink in a scope
+      # directory, where a literal ../claude-home would name a path under the
+      # scope.
+      - ./claude-home:/home/vscode/.claude:cached
+      # Public keys accepted for ssh access: put the allowed public keys in
+      # .devcontainer/ssh/vscode (contents gitignored; the directory itself is
+      # tracked via .gitkeep). Fails closed: an empty dir accepts no keys. No port
+      # is published; the host connects with a per-connection
+      # `docker exec ... sshd -i` (see README).
+      - ./ssh:/etc/ssh/authorized_keys.d:ro
     networks:
       - internal
     environment:
@@ -36,6 +65,7 @@ services:
       # gateway is up fails closed; add a health check if a startup command needs it.
       - gateway
     command: sleep infinity
+    restart: unless-stopped
 
 networks:
   # No `internal: true`: the gateway needs internet access.

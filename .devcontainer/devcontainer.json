@@ -1,8 +1,7 @@
 {
 	"name": "my-devcontainer",
 	"dockerComposeFile": [
-		"docker-compose.yml",
-		"docker-compose.claude.yml"
+		"docker-compose.yml"
 	],
 	"service": "workspace",
 
@@ -16,18 +15,22 @@
 		"ghcr.io/devcontainers/features/python:1": {
 			"version": "3.14"
 		},
-//		"ghcr.io/devcontainers/features/git-lfs:1": {
-//			"version": "latest",
-//			"autoPull": false
-//		},
+		"ghcr.io/devcontainers/features/git-lfs:1": {
+			"version": "latest",
+			"autoPull": false
+		},
 		"ghcr.io/devcontainers/features/go:1": {
 			"version": "latest"
 		},
+		// ./features/* also install standalone into repos whose image cannot be
+		// edited (copied in, not published), so install logic stays in the
+		// feature rather than the workspace Dockerfile.
 		"./features/claude-code": {
 			"version": "latest"
 		},
 		"./features/just": {},
-		"./features/playwright": {}
+		"./features/playwright": {},
+		"./features/sshd": {}
 	},
 	"overrideFeatureInstallOrder": [
 		"./features/claude-code",
@@ -36,26 +39,13 @@
 		"ghcr.io/devcontainers/features/node",
 		"ghcr.io/devcontainers/features/dotnet",
 		"ghcr.io/devcontainers/features/git-lfs",
+		"./features/sshd",
 		"./features/just",
 		"./features/playwright"
 	],
-	"workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
-	"remoteUser": "vscode",
-
-	// Expose this template's .claude/ at the opened repo's root, even when only
-	// .devcontainer is symlinked into that repo. The source goes through
-	// .devcontainer/.ai (symlink -> ../.claude), so a symlinked .devcontainer
-	// resolves back to this template's real .claude/ on the host.
-	"mounts": [
-		"source=${localWorkspaceFolder}/.devcontainer/.ai,target=/workspaces/${localWorkspaceFolderBasename}/.claude,type=bind,consistency=cached",
-		// Project the same assets into .github/ so GitHub Copilot (VSCode) reads them.
-		// rules carry applyTo, so they drop into .github/instructions/ unchanged; agents
-		// keep the .agent.md format both tools accept. skills need no mount — Copilot reads
-		// .claude/skills/ for backward compatibility, and that path keeps skill-internal
-		// ../../references links resolvable.
-		"source=${localWorkspaceFolder}/.devcontainer/.ai/rules,target=/workspaces/${localWorkspaceFolderBasename}/.github/instructions,type=bind,consistency=cached",
-		"source=${localWorkspaceFolder}/.devcontainer/.ai/agents,target=/workspaces/${localWorkspaceFolderBasename}/.github/agents,type=bind,consistency=cached"
-	],
-
-	"forwardPorts": [5173]
+	// Dev-server ports, forwarded over the editor's attach channel — the
+	// internal network carries no published ports; plain `ssh` uses -L instead.
+	"forwardPorts": [5173],
+	"workspaceFolder": "/workspaces",
+	"remoteUser": "vscode"
 }

@@ -1,0 +1,6 @@
+{
+    "id": "sshd",
+    "version": "0.0.1",
+    "name": "sshd for docker exec ingress",
+    "description": "Installs openssh-server hardened to public-key-only auth; access is a per-connection 'docker exec ... sshd -i', so no daemon is started"
+}

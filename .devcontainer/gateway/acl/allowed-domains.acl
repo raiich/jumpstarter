@@ -1,8 +1,13 @@
 # Domains the workspace is allowed to reach (one per line).
 # A leading dot matches the domain and all its subdomains (e.g. .github.com).
-# To change the policy: edit this file and rebuild the gateway
-#   (Dev Containers: Rebuild Container). The workspace cannot edit it at runtime.
-# Denied requests are logged by the gateway: `docker compose logs gateway`.
+# To change the policy: edit this file and restart the gateway container, e.g.
+#   `docker restart <project>-gateway-1` — the file is mounted read-only and squid
+#   reads it once at startup, so edits never reach a running gateway. With the
+#   checkout inside a scope the workspace can edit this source file; review its
+#   diff before restarting the gateway.
+# Denied requests are logged by the gateway: `docker logs <project>-gateway-1`.
+# Personal, machine-local domains belong in allowed-domains.local.acl next to
+# this file (gitignored, same format; create it when needed).
 # Scope: this governs RUNTIME egress only. Image build (including the claude-code
 # feature's installer download) runs on the host build network and is NOT filtered
 # by this allowlist.
@@ -36,3 +41,4 @@ playwright.download.prss.microsoft.com
 developer.mozilla.org
 typescriptlang.org
 npmjs.com
+learn.microsoft.com

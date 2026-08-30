@@ -1,41 +1,31 @@
 # Authoring Guide for Skills / Agents / Instructions
 
-Conventions for editing skills, agents, and rule files under `.claude/`. This file focuses on "how to write"; it lives
-in `docs/development/` and is not copied into downstream projects.
-
-For the supported-product scope, the Claude / Copilot mapping, and the full feature / config details (paths, tool
-names, frontmatter), see [claude-vs-copilot.md](claude-vs-copilot.md).
-
-## Premise
-
-A given user runs either Claude Code or GitHub Copilot (CLI / VSCode) — not both. Author assets so they work in either
-environment, and at deploy time **keep only the section for the chosen environment and delete the other**. Duplicate
-content across both sections of each `environment.md` is intentional under this premise.
+Conventions for editing skills, agents, and rule files under `claude-home/`. This file focuses on "how to write"; it
+lives in `docs/development/`, outside the mounted assets. The target environment is Claude Code.
 
 ## Template Purity
 
-`.claude/` is the body that downstream projects copy. Keep jumpstarter-specific concerns out of `.claude/` so the copied
-template is free of the maintainer's situation.
+`claude-home/` is the body served as `~/.claude` — bind-mounted in the dev container, or symlinked there. Keep
+jumpstarter-specific concerns out of `claude-home/` so the served assets are free of the maintainer's situation.
 
-- **In `.claude/` (`hooks/`, `rules/`, `skills/`, `agents/`, `settings.json`)**: only content that makes sense in any
+- **In `claude-home/`**: only content that makes sense in any
   project that adopts this template. No references to jumpstarter-specific facts (maintainer's directory layout,
   internal mirrors, etc.).
 - **Maintainer-specific guidance**: lives in the root `CLAUDE.md`, `docs/development/`, user-home memory — not in
-  tracked `.claude/` files.
-- **Authoring test**: "Would this make sense in a project that copied `.claude/` from this repo?" If no, it doesn't
-  belong in `.claude/`.
+  tracked `claude-home/` files.
+- **Authoring test**: "Would this make sense in any repo developed with these assets as `~/.claude`?" If no,
+  it doesn't belong in `claude-home/`.
 
-The rule applies inside skills as well: `SKILL.md` bodies, `environment.md`, and `references/` must not assume any
+The rule applies inside skills as well: `SKILL.md` bodies and `references/` must not assume any
 jumpstarter-repo-specific structure.
 
 ## File Responsibilities
 
-Each skill lives at `.claude/skills/<name>/` and contains:
+Each skill lives at `claude-home/skills/<name>/` and contains:
 
-| File (path under `.claude/skills/<name>/`) | Write here                                                         | Don't write here                                        |
+| File (path under `claude-home/skills/<name>/`) | Write here                                                         | Don't write here                                        |
 |--------------------------------------------|--------------------------------------------------------------------|---------------------------------------------------------|
-| `SKILL.md`                                 | Skill policy, flow, principles — cross-environment, always kept    | Per-environment tool names / paths, env-specific config |
-| `environment.md`                           | Per-environment concrete means, user-specific local paths          | Environment-independent policy (→ `SKILL.md`)           |
+| `SKILL.md`                                 | Skill policy, flow, principles, with concrete tool names inline    | Bulky support material (→ `references/`)                |
 | `references/*.md`, `*-mode.md`, etc.       | Supplementary docs split by concern (templates, decision criteria) | The skill's main flow                                   |
 | `README.md`                                | User-facing usage examples (concrete invocation samples OK)        | Internal specifications                                 |
 
@@ -104,7 +94,7 @@ related-files block, and the body.
 - **Handling duplication.** When similar perspectives appear across files, keep the shared method in the derivation
   procedure (e.g., `derive-perspectives.md`) and restrict perspective files to the easily-missed long tail
 - **Naming.** kebab-case. Within a skill's `references/`, bare topic words (`security.md`, `testing.md`) suffice —
-  the skill name already groups them, so the topic-prefix convention used under `.claude/references/` is unnecessary
+  the skill name already groups them, so the topic-prefix convention used under `claude-home/references/` is unnecessary
 - **Adding.** Check that the new heading is not semantically duplicating an existing one and that several proposed items
   cannot be consolidated into one perspective
 - **Removing.** Search for cross-references from other files before deleting
@@ -114,22 +104,21 @@ related-files block, and the body.
 Place files under the skill that most naturally consults them. Cross-skill reference is allowed (relative path); when
 the same perspective is needed from multiple skills, keep it in one location and link.
 
-`references/*.md` differs from `.claude/rules/*.instructions.md`: rules are always loaded and govern surface form
+`references/*.md` differs from `claude-home/rules/*.instructions.md`: rules are always loaded and govern surface form
 (style, review), while `references/*.md` are loaded on demand and cover design considerations.
 
-## Rule Files (`.claude/rules/`)
+## Rule Files (`claude-home/rules/`)
 
-Files under `.claude/rules/*.instructions.md` are always loaded into every conversation via the global instruction
-mechanism. Do not link to them by file path from `SKILL.md`, `environment.md`, `*-mode.md`, or skill-local
+Files under `claude-home/rules/*.instructions.md` are always loaded into every conversation via the global instruction
+mechanism. Do not link to them by file path from `SKILL.md`, `*-mode.md`, or skill-local
 `references/*.md` — the rule is already in context, so the link adds noise without adding signal, and the path also
 tends to rot when files are renamed or moved.
 
-Unlike `references/*.md`, each rule carries `applyTo: "**"` (plus a short `description`) frontmatter so it ports into
-Copilot's `.github/instructions/` unchanged — Copilot requires `applyTo`; Claude ignores it and loads the rule globally
-regardless.
+Unlike `references/*.md`, each rule carries `applyTo: "**"` (plus a short `description`) frontmatter; Claude ignores
+`applyTo` and loads the rule globally regardless.
 
 When skill content needs to invoke a rule, reference it by concept (e.g., "セルフレビュー", "記法・文体") rather
-than file path. The same skill-isolation rule applies to `.claude/references/*.md` (see next section).
+than file path. The same skill-isolation rule applies to `claude-home/references/*.md` (see next section).
 
 ### Terse is necessary but not sufficient — make rules verifiable
 
@@ -153,13 +142,13 @@ call pass/fail:
 - **State the scope.** A signature passes against a concrete span; file- or PR-level qualities are the residual,
   not a per-span check. Say which a rule targets so "this span passes" ≠ "the whole reads fine".
 - **Offload a finite signature to a hook.** A fixed string set or small regex (flagged-word lists) moves to a
-  `PostToolUse` (Write|Edit) hook over a `.claude/references/` word list, leaving only the semantic residual (is
-  the rewrite natural?) in self-review. Pattern: `.claude/hooks/check-wording.sh` + `references/writing-word-check.md`.
+  `PostToolUse` (Write|Edit) hook over a `claude-home/references/` word list, leaving only the semantic residual (is
+  the rewrite natural?) in self-review. Pattern: `claude-home/hooks/check-wording.sh` + `references/writing-word-check.md`.
   Gotchas: the hook runs after the write, so it is advisory (`exit 2` feeds the message back, not a block); a
   missing list reports rather than passing silently; a file that must quote the flagged words as examples (the
   word list, the style rule) is opted out by path inside the hook, so the rule files carry no in-file marker.
 
-## References under `.claude/references/`
+## References under `claude-home/references/`
 
 On-demand reference material shared across rules and skills (vocabulary tables, severity classifications, writing
 examples, terminology guides). Not loaded into context unconditionally — read when a rule or another root reference
@@ -167,11 +156,11 @@ links to it, or when an agent concept-matches the topic from inside a skill.
 
 Three placement locations:
 
-- `.claude/rules/*.instructions.md`
+- `claude-home/rules/*.instructions.md`
   Must influence every response (style, review, no-sycophancy). Always loaded into context.
-- `.claude/skills/<name>/references/*.md`
+- `claude-home/skills/<name>/references/*.md`
   Only meaningful inside the owning skill (perspective checklists, mode-specific templates).
-- `.claude/references/*.md`
+- `claude-home/references/*.md`
   Shared across rules/skills, or vocabulary / lookups needed only in specific authoring spots.
 
 ### Link rules (skill isolation)
@@ -181,8 +170,8 @@ without dragging in cross-cutting paths. Rules and root references form their ow
 
 #### ❌ Forbidden — skill isolation
 
-- `.claude/skills/<name>/**/*` → `.claude/rules/*`
-- `.claude/skills/<name>/**/*` → `.claude/references/*`
+- `claude-home/skills/<name>/**/*` → `claude-home/rules/*`
+- `claude-home/skills/<name>/**/*` → `claude-home/references/*`
 
 Use concept-name references instead (see below).
 
@@ -190,17 +179,17 @@ Use concept-name references instead (see below).
 
 The target is already loaded into context, so a file-path link adds noise without adding signal.
 
-- `.claude/references/*` → `.claude/rules/*`
+- `claude-home/references/*` → `claude-home/rules/*`
 
 #### ✅ OK
 
-- `.claude/rules/*` → `.claude/rules/*`
+- `claude-home/rules/*` → `claude-home/rules/*`
   Both targets are always-loaded, but the link helps maintainers see the relationship and keeps the resolution explicit for the agent. The token cost is small.
-- `.claude/rules/*` → `.claude/references/*`
+- `claude-home/rules/*` → `claude-home/references/*`
   Rule pulls in shared vocabulary or lookup.
-- `.claude/references/*` → `.claude/references/*`
+- `claude-home/references/*` → `claude-home/references/*`
   Root references can cross-link freely.
-- `.claude/skills/<a>/**/*` → `.claude/skills/<b>/references/*`
+- `claude-home/skills/<a>/**/*` → `claude-home/skills/<b>/references/*`
   Perspective sharing across skills (see cross-references section below).
 
 When a skill needs the content of a rule or root reference, reference it by **concept name** (the heading or topic
@@ -209,57 +198,23 @@ and leave path resolution to the agent. The vocabulary itself (e.g., `Critical /
 inlined at the point of use when the reader needs only the labels rather than the full reference.
 
 Do **not** introduce repo-external lookup mechanisms (the agent's `memory/` directory, `agent-memory-local/`, etc.)
-to compensate for the missing path. This repository is a template that downstream projects copy as-is; anything
-outside the tracked tree is unavailable to those copies.
+to compensate for the missing path. Only the tracked tree is the template; the runtime state beside it is per-user,
+unreviewed, and absent on a fresh clone, so assets must stand on the tracked tree alone.
 
 ### Authoring conventions
 
-- **No index file.** Do not create a table-of-contents file under `.claude/references/`. The link graph among rules
-  and root references is the index
-- **One topic per file.** Split rather than combine when a file starts to mix purposes (e.g., process vs. examples)
-- **No frontmatter.** Loaded on demand; no `applyTo` / `description` is needed
-- **Opening sentence states when to open it.** Each file begins with a one-line "when this is consulted" so an agent
-  arriving via concept search can confirm relevance before reading the body
-- **No principle restatement.** When a root reference is linked from an always-loaded rule, that rule's principle is
-  already in context — don't re-assert it. Carry only the trigger line plus what the rule lacks: worked examples,
-  lookup tables, edge-case rulings
-- **Naming.** kebab-case; group related files that grow alongside each other under a shared topic prefix (e.g., the
-  `writing-*` references). A standalone reference with no such family stays bare
-
-## `environment.md` Structure
-
-Use exactly these two sections. **Do not add a `## Common` section** (the deploy-time removal of one side would leave
-that content orphaned).
-
-- `## Claude Code`
-- `## GitHub Copilot (CLI / VSCode)`
-
-Write here:
-
-- Means that differ per environment (e.g., structured questioning, parallel exploration)
-- User-specific local paths / cache locations (even if identical in both environments, write them in both sections)
-
-Don't write here:
-
-- Environment-independent policy (→ `SKILL.md`, which is always kept regardless of deploy)
-- The skill's main flow (→ `SKILL.md`)
-
-Don't centralize a value shared by both sections — per the Premise, the duplication is intentional (one section is
-dropped on deploy).
+Directory-local conventions (no index file, one topic per file, no frontmatter, opening trigger line, no principle
+restatement, naming) live in `claude-home/references/CLAUDE.md`, which loads when editing there.
 
 ## `SKILL.md` Body
 
-- Do not write agent-specific tool names (`Agent`, `AskUserQuestion`, `TaskCreate`, `WebFetch`, `Skill`, etc.) in the
-  body. Replace with neutral wording and concentrate concrete means in `environment.md`
-- For the neutral-wording / environment-tool-name correspondence,
-  see [the tool-name mapping](claude-vs-copilot.md#tool-names) in claude-vs-copilot.md
-- A single reference to `environment.md` at the top is easy for the LLM to skip past. Add
-  `[environment.md](environment.md)` pinpoint links at every environment-dependent passage
+- Write concrete Claude Code means (tool names such as `AskUserQuestion`, subagent types such as `Explore`) directly
+  in the body at the point of use — a means stated only once away from its step is easy to skip past
 - **Within the same file**, link the same concept only once (at first occurrence or in an upfront definition). Repeating
-  the link in every cell of a table or in successive bullets is noise
+  the link in every cell of a table or in successive bullets is noise. A closing index section (e.g., 参照する観点)
+  may re-link files already linked inline — it serves lookup, not first contact
 - **Supplementary files** in the same skill (`*-mode.md`, `references/*.md`, etc.) inherit terminology from `SKILL.md`.
-  Don't re-link to `environment.md` for concepts already defined there unless the supplementary file introduces a new
-  env-dependent term
+  Don't restate concrete means for concepts already defined there unless the supplementary file introduces a new term
 - **Overview vs procedure**: the top paragraph (before any `##` heading) states *what the skill is* — purpose, scope,
   output artifacts. Do not embed procedural detail (the order of steps, where user confirmation occurs, how phases
   interact) in the overview — that belongs in the 手順 sections. Procedure stated in both places duplicates content
@@ -285,7 +240,7 @@ own body, since it cannot link to this doc.
 
 ## Skill `README.md` Body
 
-`README.md` ships with `.claude/` and is user-facing — it shows what the skill is and a concrete invocation sample.
+`README.md` ships with `claude-home/` and is user-facing — it shows what the skill is and a concrete invocation sample.
 Follow this shape:
 
 - `# <Display Name>` (one-line title)
@@ -299,12 +254,7 @@ Keep examples concrete but generic — template purity applies, so don't encode 
 
 ## YAML Frontmatter
 
-To share files across environments, fields fall into three groups.
-See [This Repository's Frontmatter Policy](claude-vs-copilot.md#this-repositorys-frontmatter-policy) in
-claude-vs-copilot.md for the full list and reasoning. Key points:
-
-- Do not write `tools` / `allowed-tools` (schemas are incompatible). Narrowing is unneeded under devcontainer +
-  auto/edit mode
+- Do not write `tools` / `allowed-tools` — narrowing is unneeded under devcontainer + auto/edit mode
 - `description` is the **auto-invocation trigger**. Include trigger and non-trigger conditions
 - `name` is required on skills and must match the directory name
 
@@ -385,15 +335,16 @@ Example:
 
 ## Auto-Invocation and Explicit Invocation
 
-Both environments auto-invoke on a `description` match. Explicit `/agent` or `/fleet` in Copilot is supplementary.
-
-Explicit invocation uses `/<name>`. Notes when writing:
+Skills auto-invoke on a `description` match; explicit invocation uses `/<name>`. Notes when writing:
 
 - **Don't call it "slash command"** — that term refers to built-ins (`/login`, `/clear`, `/help`, etc.) and conflicts
   with skill `/<name>` invocation
-- **Avoid hardcoding the skill's own name** — renames cause drift. In internal docs like `environment.md`, write
+- **Avoid hardcoding the skill's own name** — renames cause drift. In internal docs, write
   `/<name>` as a placeholder
 - README usage examples may use the concrete name (for copy-pasteable demos)
+- Exception: literal marker strings a skill stamps into generated output (e.g.,
+  `"implement me (generated by sketch-feature skill)"`) keep the concrete name — they identify the generator, and a
+  rename updates them deliberately
 
 ## Cross-Skill References
 
@@ -401,13 +352,13 @@ Use these mechanisms to reference other skills:
 
 - **File reference**: relative-path link like `[asking principles](../fix-well/references/ask-the-user.md)`.
   Renames are followed by updating the path
-- **`/<name>` invocation**: when describing "call another skill" in `environment.md`, write the `/<name>` form or pair
-  it with a file-path link rather than hardcoding a concrete name
+- **`/<name>` invocation**: when describing "call another skill" in a skill's internal docs, write the `/<name>` form
+  or pair it with a file-path link rather than hardcoding a concrete name
 
 Additional constraints:
 
 - Don't introduce concepts foreign to the skill in the `SKILL.md` summary or body without context
-- In any file under `.claude/skills/` (`SKILL.md` or supporting `.md`, **including YAML frontmatter such as
+- In any file under `claude-home/skills/` (`SKILL.md` or supporting `.md`, **including YAML frontmatter such as
   `description`**), don't reference another skill by name unless there's a call relation or a clear file dependency.
   When you want a `description` to express a trigger boundary against another skill, describe what *this* skill does
   and doesn't fire on — don't name the other skill (e.g., 「個別箇所の修正指示は発動しない」, not 「(fix-well
@@ -415,7 +366,7 @@ Additional constraints:
 
 ### Reference direction: depended-on skills stay caller-agnostic
 
-A skill that is depended on by other skills must **not** name those callers in its own `SKILL.md` / `environment.md` /
+A skill that is depended on by other skills must **not** name those callers in its own `SKILL.md` /
 supplementary `*-mode.md`. Caller lists rot every time a new caller appears or an existing one is renamed; the caller
 side already links forward, so the depended-on side does not need a mirror reference.
 
@@ -436,7 +387,7 @@ mechanism for shared references.
 - ❌ `kaizen/SKILL.md` body → `sketch-feature/SKILL.md` body (entry-point coupling, not a reference share)
 
 The single-concern-per-file structure makes `references/*.md` stable link targets. The "stay caller-agnostic at
-the entry point" rule above still applies to `SKILL.md` / `environment.md` / `*-mode.md` bodies.
+the entry point" rule above still applies to `SKILL.md` / `*-mode.md` bodies.
 
 ## Review Checklist
 
@@ -446,28 +397,44 @@ leaving it as prose:
 
 | Aspect                     | Check                                                                                                                           |
 |----------------------------|---------------------------------------------------------------------------------------------------------------------------------|
-| `environment.md` structure | Only `## Claude Code` and `## GitHub Copilot (CLI / VSCode)`; no `## Common`                                                    |
-| `environment.md` purity    | Items that have the same means in both environments are moved to `SKILL.md`; only env-specific items remain                     |
 | Frontmatter                | No `tools` / `allowed-tools` slipped in                                                                                         |
-| Self-references            | The skill's own name is not hardcoded in `environment.md` etc.                                                                  |
-| Reference direction        | Depended-on skills don't name their callers in `SKILL.md` / `environment.md`; `references/*.md` cross-refs are OK in both ways  |
+| Self-references            | The skill's own name is not hardcoded in its internal docs                                                                      |
+| Reference direction        | Depended-on skills don't name their callers in `SKILL.md` / `*-mode.md`; `references/*.md` cross-refs are OK in both ways       |
 | `description`              | (1) auto vs explicit-only decided; (2) purpose + trigger only, no execution detail; (3) non-trigger added when ambiguity exists |
 | Flow gates                 | Confirmation points earn their place via multi-round correction cost or irreversibility; otherwise fix-afterward                |
 | Terminology                | "Slash command" used only for built-ins, not for skill `/<name>`                                                                |
 | Impact scope               | When renaming identifiers / paths, references (links, examples, other skills) follow                                            |
-| Rule application           | Relevant `.claude/rules/*.instructions.md` and `.claude/references/*.md` are applied to the edit itself                         |
-| Skill isolation            | No file-path link from skill assets to `.claude/rules/*` or `.claude/references/*`; concept-name references used instead        |
-| Reference dedup            | A `.claude/references/*` linked from a rule adds examples / tables / edge-case rulings, not a restatement of the rule's always-loaded principle |
-| Rule verifiability         | Each new/edited `.claude/rules/*` constraint is a scannable signature (→ 確認 → 直す) or is split into policy + self-review; no vague aspiration left as the operative rule |
+| Rule application           | Relevant `claude-home/rules/*.instructions.md` and `claude-home/references/*.md` are applied to the edit itself                         |
+| Skill isolation            | No file-path link from skill assets to `claude-home/rules/*` or `claude-home/references/*`; concept-name references used instead        |
+| Reference dedup            | A `claude-home/references/*` linked from a rule adds examples / tables / edge-case rulings, not a restatement of the rule's always-loaded principle |
+| Rule verifiability         | Each new/edited `claude-home/rules/*` constraint is a scannable signature (→ 確認 → 直す) or is split into policy + self-review; no vague aspiration left as the operative rule |
 | Convention verifiability   | A convention added to this guide is checkable (signature / `Aspect → Check` / grep) with a matching row here — not a prose-only aspiration |
+
+## Runtime Placement (dev container)
+
+How tracked `claude-home/` assets reach Claude Code at runtime, and the authoring rule that follows.
+
+- Claude Code auto-loads user-level assets from `~/.claude` (`CLAUDE.md`, `rules/`, `skills/`, `agents/`,
+  `commands/`, `output-styles/`, `settings.json`) in every project; `CLAUDE_CONFIG_DIR` relocates the whole
+  directory ✅. The dev container bind-mounts this template's `claude-home/` at `~/.claude`
+  (`.devcontainer/docker-compose.yml`), so downstream repos need no per-repo copy and runtime
+  changes land in the checkout; runtime state there stays untracked via `.gitignore`.
+- A git worktree needs no `.claude` of its own — user-level `~/.claude` reaches it too, so
+  `claude-home/bin/worktree` leaves the checkout's `claude-home` untouched. A symlink displacing a tracked one
+  would make git report the whole directory as deleted and route edits to the link target's branch ✅
+- Path references in `claude-home/` content distinguish the two locations: `~/.claude/...` names the shared
+  runtime location (e.g. `~/.claude/repos/<repo>/`); `.claude/...` names files in a repo tree. Check: each
+  hit of `grep -rn '.claude/' claude-home --include='*.md'` without the `~/` prefix means a repo tree, not the
+  runtime location.
+
+Dev-container architecture (networking, ssh access, local features) is documented in
+`.devcontainer/CLAUDE.md` and its subdirectory `CLAUDE.md` files.
 
 ## Verification
 
-When adopting new fields or tools, verify against official docs and update the confidence marks — see
-[Verification in claude-vs-copilot.md](claude-vs-copilot.md#verification).
+When adopting new frontmatter fields or tools, verify against the official Claude Code docs via web fetch and mark
+unverifiable items with `❓` (the `import-best-practices` skill caches the docs map).
 
 ## Related Files
 
-- [claude-vs-copilot.md](claude-vs-copilot.md): feature / config / placement / tool-name / frontmatter mapping
-- `.claude/skills/*/environment.md`: examples of environment-specific content
-- `.claude/skills/*/SKILL.md`: examples of skill bodies
+- `claude-home/skills/*/SKILL.md`: examples of skill bodies

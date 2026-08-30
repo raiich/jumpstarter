@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# pr-create — push the current branch to <remote> and open a PR from
+# <repo>/.local/pull-requests/new-<branch>.md ('/' in the branch name written as '-'),
+# then rename the posted file to <number>.md so a rerun cannot repost it.
+# Run on the host: the container holds no GitHub credentials by policy.
+#   cd <target-repo> && pr-create <remote>
+set -euo pipefail
+
+remote=$1
+branch=$(git symbolic-ref --short HEAD)
+# Whole branch name, not its leaf: feat/foo and fix/foo must not share one body file.
+f="$(git rev-parse --show-toplevel)/.local/pull-requests/new-${branch//\//-}.md"
+[ -f "$f" ] || { echo "pr-create: missing $f" >&2; exit 1; }
+
+title=$(sed -n '1s/^# //p' "$f")
+[ -n "$title" ] || { echo "pr-create: $f does not start with '# <title>'" >&2; exit 1; }
+
+# The body is agent-written and the file is found by branch name, not named by the caller.
+# Capture first: a failed substitution inside echo's argument would not trip set -e.
+repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+echo "repo:   $repo"
+echo "branch: $branch -> $remote"
+echo "title:  $title"
+read -rp "push and open this PR? [y/N] " reply
+[ "$reply" = y ] || exit 1
+
+git push -u "$remote" "$branch"
+url=$(tail -n +2 "$f" | gh pr create --head "$branch" --title "$title" --body-file -)
+mv "$f" "$(dirname "$f")/${url##*/}.md"
+echo "$url"

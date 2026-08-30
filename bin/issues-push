@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# issues-push — create issues from <repo>/.local/issues/new-*.md, then rename each posted
+# file to <number>.md so it matches what issues-pull writes.
+# Run on the host: the container holds no GitHub credentials by policy.
+#   cd <target-repo> && issues-push
+set -euo pipefail
+shopt -s nullglob
+
+dir="$(git rev-parse --show-toplevel)/.local/issues"
+files=("$dir"/new-*.md)
+[ ${#files[@]} -gt 0 ] || { echo "issues-push: no $dir/new-*.md" >&2; exit 1; }
+
+# Bodies are agent-written and the file set comes from a glob, so resolve every title first and
+# show the destination before anything is published. A first line that is not "# <title>" would
+# otherwise ship as a silently mistitled issue.
+titles=()
+for f in "${files[@]}"; do
+  t=$(sed -n '1s/^# //p' "$f")
+  [ -n "$t" ] || { echo "issues-push: $f does not start with '# <title>'" >&2; exit 1; }
+  titles+=("$t")
+done
+
+# Capture first: a failed substitution inside echo's argument would not trip set -e.
+repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+echo "repo: $repo"
+for i in "${!files[@]}"; do echo "  ${titles[$i]}  (${files[$i]})"; done
+read -rp "create ${#files[@]} issue(s)? [y/N] " reply
+[ "$reply" = y ] || exit 1
+
+for i in "${!files[@]}"; do
+  url=$(tail -n +2 "${files[$i]}" | gh issue create --title "${titles[$i]}" --body-file -)
+  mv "${files[$i]}" "$dir/${url##*/}.md"
+  echo "$url"
+done

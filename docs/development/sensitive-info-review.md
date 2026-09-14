@@ -16,21 +16,15 @@ No need to inspect: `.env*`, `*.key`, `*.pem`, `CLAUDE.local.md`, the personal e
 
 ## Pre-Vetted Public References
 
-The repository's known-safe allowlist (the project-specific allowlist the skill defers to). The references below appear
-in tracked files and are already judged safe; flag only new occurrences outside this set.
+The repository's known-safe references live in `.claude/publish-allowlist.txt`, the project allowlist the
+`publish-gate` checklist and `claude-home/hooks/check-sensitive-info.sh` read; flag only occurrences outside it.
+Allowed beyond that file:
 
-- `code.claude.com`, `claude.ai/install.sh` — Claude Code installer / docs
-- `mcr.microsoft.com/devcontainers/base:debian` — public base image
-- `just.systems`, `playwright.dev`, `direnv.net`, `github.com/devcontainers/cli` — public tool documentation
-- `ubuntu/squid` — public image for the egress gateway
-- `github.com/raiich/jumpstarter`, handle `raiich` — this repository's own clone URL and handle
-- `/home/vscode/.claude`, user `vscode` — devcontainer convention, not a real account
 - Every entry in `.devcontainer/gateway/acl/allowed-domains.acl` — public vendor / registry / docs domains, vetted when
   added to the egress allowlist
-
-Repo-specific allowed exceptions beyond the skill's generic allowlist:
-
 - The placeholder set in `claude-home/rules/writing-style.instructions.md`
+- The handle `raiich` outside a URL, and user `vscode` — this repository's owner and the devcontainer account, kept
+  out of the file because a bare pattern would also hide a real address containing them
 
 ## Where Leakage Typically Appears
 
@@ -40,5 +34,5 @@ Repo-specific allowed exceptions beyond the skill's generic allowlist:
   carry maintainer defaults
 - Any new `docs/development/*.md` that quotes log output or transcripts — likely to embed local paths
 
-When a scan surfaces a new public reference (e.g., a newly added official docs domain), add it to the allowlist above
-so future reviews skip it.
+When a scan surfaces a new public reference (e.g., a newly added official docs domain), add it to
+`.claude/publish-allowlist.txt` so future reviews skip it.

@@ -1,0 +1,20 @@
+# Known-safe references for this repository: one extended regular expression per
+# line, read by skills/publish-gate/references/checklist.md and
+# claude-home/hooks/check-sensitive-info.sh so a listed reference is not
+# re-triaged on every scan. A pattern drops every scan hit it matches, so keep
+# each one narrow: a bare handle would also hide a real address containing it.
+# Claude Code installer / docs
+code\.claude\.com
+claude\.ai/install\.sh
+# public images: devcontainer base, egress gateway
+mcr\.microsoft\.com/devcontainers/base:debian
+ubuntu/squid
+# public tool documentation
+just\.systems
+playwright\.dev
+direnv\.net
+github\.com/devcontainers/cli
+# this repository's own clone URL
+github\.com/raiich/jumpstarter
+# devcontainer convention, not a real account
+/home/vscode

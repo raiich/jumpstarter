@@ -1,4 +1,7 @@
 {
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "opus"
+  },
   "hooks": {
     "PostToolUse": [
       {
@@ -39,8 +42,9 @@
     "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline.sh\""
   },
   "outputStyle": "doya-kouhai-kawaii",
+  "effortLevel": "high",
+  "tui": "fullscreen",
   "theme": "dark",
   "inputNeededNotifEnabled": true,
-  "agentPushNotifEnabled": true,
-  "tui": "fullscreen"
+  "agentPushNotifEnabled": true
 }

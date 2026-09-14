@@ -1,7 +1,10 @@
-# Default project name: containers become my-devcontainer-{workspace,gateway}-1,
-# so `up` needs no COMPOSE_PROJECT_NAME. The env var still overrides it
-# (one container per scope).
-name: my-devcontainer
+# No top-level `name:` on purpose. Every scope shares this file through the
+# symlinked .devcontainer, so a pinned project name would map all scopes onto one
+# compose project: opening a second scope would attach to the first scope's
+# containers instead of starting its own. Left unset, the dev container tooling
+# picks the project name per scope directory, giving one container set per scope
+# directory. COMPOSE_PROJECT_NAME still overrides it (devcontainer CLI included)
+# when a fixed name is wanted.
 
 services:
   # Egress gateway: attached to both networks, so it is the only bridge from the
@@ -55,6 +58,11 @@ services:
     networks:
       - internal
     environment:
+      # Claude Code's config home, pointed at the claude-home mount so the global
+      # config file lands at ~/.claude/.claude.json instead of ~/.claude.json and
+      # survives container recreation. It is rewritten as temp file + rename, which
+      # a per-file bind mount of ~/.claude.json could not take.
+      CLAUDE_CONFIG_DIR: /home/vscode/.claude
       HTTP_PROXY: http://gateway:3128
       HTTPS_PROXY: http://gateway:3128
       http_proxy: http://gateway:3128

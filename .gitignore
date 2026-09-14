@@ -13,17 +13,31 @@ CLAUDE.local.md
 
 # Claude Code writes its runtime state (auth, history, projects, ...) into
 # claude-home/ alongside the tracked template assets.
+claude-home/agent-memory-local/
+claude-home/backups/
+claude-home/cache/
+claude-home/daemon/
+claude-home/feedback/
+claude-home/file-history/
+claude-home/jobs/
+claude-home/paste-cache/
+claude-home/plans/
+claude-home/plugins/
+claude-home/projects/
+claude-home/repos/
+claude-home/session-env/
+claude-home/sessions/
+claude-home/shell-snapshots/
+claude-home/telemetry/
+claude-home/.claude.json
+claude-home/.claude.json.backup
 claude-home/.credentials.json
 claude-home/.last-cleanup
 claude-home/.last-update-result.json
-claude-home/agent-memory-local
-claude-home/backups
-claude-home/cache
-claude-home/file-history
+claude-home/daemon.lock
+claude-home/daemon.log
+claude-home/daemon.status.json
+claude-home/daemon-auth-cooldown
+claude-home/daemon-auth-status.json
 claude-home/history.jsonl
-claude-home/plugins
-claude-home/projects
-claude-home/session-env
-claude-home/sessions
 claude-home/settings.local.json
-claude-home/shell-snapshots

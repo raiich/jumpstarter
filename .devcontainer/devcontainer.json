@@ -1,5 +1,8 @@
 {
-	"name": "my-devcontainer",
+	// Display label only (VS Code window / status bar). Derived from the scope
+	// directory so several scopes open side by side stay distinguishable; the
+	// container names come from the compose project name (see docker-compose.yml).
+	"name": "${localWorkspaceFolderBasename}",
 	"dockerComposeFile": [
 		"docker-compose.yml"
 	],

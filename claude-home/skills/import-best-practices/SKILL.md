@@ -23,8 +23,9 @@ disable-model-invocation: true
 6. **取り込み先・形式の検討** — 取り込み先候補（冒頭の全カテゴリ）から最適な仕組みを選択。
    既存パターンとの整合性を含めて提案・承認
 7. **実装** — 承認内容を反映。6 の承認以降は途中の承認ゲートを置かずに完遂（破壊的・不可逆な操作の直前のみ確認）
-8. **影響分析レビュー** — 変更要素をコード検索で参照箇所への影響を確認。
-   ドキュメント品質は [missable-checklist.md](../sketch-feature/references/missable-checklist.md) の「ドキュメント」観点
+8. **仕上げ** — 変更要素をコード検索で参照箇所への影響を確認。
+   [finish-changes.md](../fix-well/references/finish-changes.md) に従い、差分の規模でレビューの要否を判定して仕上げる。
+   ドキュメント品質の観点は [missable-checklist.md](../sketch-feature/references/missable-checklist.md) の「ドキュメント」
 
 **公式ドキュメントのキャッシュ**: `.local/claude/cache/claude_code_docs_map.md` ← `https://code.claude.com/docs/en/claude_code_docs_map.md`。`Read` して `fetched_at` が7日以上前 or 未取得なら `curl -sL <URL>` で更新（`---\nfetched_at: YYYY-MM-DD\n---` フロントマター付きで `Write`、要約・リネーム禁止）。目次から関連個別ページも同様にキャッシュ
 

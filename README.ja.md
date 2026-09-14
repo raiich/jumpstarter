@@ -4,10 +4,7 @@
 
 ## Jumpstarter とは
 
-Claude Code から期待する出力を得るには、適切なプロンプトを与える必要があります。
-また、Rules / Skills / Hooks といった設定の整備にもコストがかかります。
-
-Jumpstarter は、clone して使い始めるだけでこれらの課題を解消し、開発そのものに集中できるようにします。
+Claude Code の設定テンプレートリポジトリです。本来は整備にコストがかかる Rules / Skills / Hooks を同梱済みで、clone して使い始めるだけで開発そのものに集中できます。
 Claude Code の利用で**ユーザーが頑張らない**ことを目指します:
 
 - **長いプロンプト不要** — コードベース調査・要件のヒアリング・自己レビューを適切に実行する仕組みを用意しています。
@@ -20,7 +17,7 @@ Claude Code の利用で**ユーザーが頑張らない**ことを目指しま�
 
 ## 使い方
 
-メインの使い方は同梱の dev container です。開発するリポジトリを 1 つのディレクトリにまとめ、そこへコンテナ定義を一度リンクすれば、以後は全リポジトリを同じコンテナ内で開発できます。dev container を使わず、`claude-home/` を `~/.claude` として symlink して使うこともできます。
+メインの使い方は同梱の dev container です。コンテナを使わず、`claude-home/` を `~/.claude` にリンクして使うこともできます。
 
 ### dev container で使う
 
@@ -52,13 +49,13 @@ claude
 
 スコープディレクトリは `/workspaces` に読み書き可能でマウントされます。egress は制限されますが、ローカルファイルは制限されないため、secrets を含むリポジトリは別の親ディレクトリに置いてください。jumpstarter の checkout 自体も同様で、スコープ内に置くと `.devcontainer/` のポリシーファイル（egress の許可ドメイン・`ssh/` の鍵）がエージェントから書き換え可能になります。反映は次回の gateway 再起動時なので、再起動前に差分を確認してください。許可ドメインは `.devcontainer/gateway/acl/allowed-domains.acl` で調整でき、コミットしたくない個人用のドメインは、同じ場所に同形式の `allowed-domains.local.acl`（gitignore 済み）を作って足します。
 
-チェックアウトの `claude-home/` はユーザーレベル設定（`~/.claude`）としてマウントされます。リポジトリ側にファイルを足さなくても同梱の Rules / Skills / Hooks が全リポジトリで働き、実行時の rules / skills / settings の変更（`/kaizen` 等）はチェックアウトへの git diff としてレビューできます。認証・履歴も同じ場所に置かれ gitignore されるため、コンテナを作り直しても保持されますが、チェックアウトでの `git clean -xdf` では消えます。
+チェックアウトの `claude-home/` は Claude Code の設定ディレクトリ（`CLAUDE_CONFIG_DIR`）としてマウントされます。リポジトリ側にファイルを足さなくても同梱の Rules / Skills / Hooks が全リポジトリで働き、実行時の rules / skills / settings の変更（`/kaizen` 等）はチェックアウトへの git diff としてレビューできます。認証・履歴も同じ場所に置かれ gitignore されるため、コンテナを作り直しても保持されますが、チェックアウトでの `git clean -xdf` では消えます。
 
 #### スコープごとにコンテナを分ける
 
-リポジトリ群や信頼レベルの異なるスコープは分けて使います。スコープディレクトリごとに `.devcontainer` symlink を作り、それぞれを別の VS Code ウィンドウで開きます。コンテナは compose プロジェクト名で区別され、既定は `my-devcontainer`（`docker-compose.yml` で設定）です。既定名が衝突する場合は、スコープごとに `COMPOSE_PROJECT_NAME` を固定します（[direnv](https://direnv.net/) など）。
+リポジトリ群や信頼レベルの異なるスコープは分けて使います。スコープディレクトリごとに `.devcontainer` symlink を作り、それぞれを別の VS Code ウィンドウで開きます。コンテナは compose プロジェクト名で区別され、その名前はスコープディレクトリごとにツールが決めます。そのため別ディレクトリを開けば別のコンテナが起動します。ディレクトリ名（basename）が同じスコープ同士は同じプロジェクトになる場合があるので、片方をリネームするか、CLI から起動する場合はスコープごとに `COMPOSE_PROJECT_NAME` を固定します（[direnv](https://direnv.net/) など）。
 
-分かれるのはマウント範囲だけで、`~/.claude`（設定・認証・履歴）は全スコープ共通です。別スコープに同名ディレクトリのリポジトリがあると、Claude のパス別状態を共有する点にも注意してください。
+分かれるのはマウント範囲だけで、設定ディレクトリ（設定・認証・履歴）は全スコープ共通です。別スコープに同名ディレクトリのリポジトリがあると、Claude のパス別状態を共有する点にも注意してください。
 
 #### GitHub とのやり取り
 
@@ -76,10 +73,10 @@ VS Code を使わない場合（リモートホストや、Remote-SSH などの 
 cp ~/.ssh/<key>.pub <jumpstarterのパス>/.devcontainer/ssh/vscode
 ```
 
-スコープディレクトリを指定してコンテナを起動します（リンク済みの `.devcontainer` が定義になります）。成功すると `"outcome":"success"` を含む結果が出力され、`docker ps` に `my-devcontainer-workspace-1` と `my-devcontainer-gateway-1` が現れます。
+スコープディレクトリを指定してコンテナを起動します（リンク済みの `.devcontainer` が定義になります）。ssh config に書くコンテナ名を固定したいので、`COMPOSE_PROJECT_NAME` を指定します（省略するとツールが決めた名前になります）。成功すると `"outcome":"success"` と使用した `composeProjectName` を含む結果が出力され、`docker ps` に `my-devcontainer-workspace-1` と `my-devcontainer-gateway-1` が現れます。
 
 ```bash
-devcontainer up --workspace-folder <スコープディレクトリ>
+COMPOSE_PROJECT_NAME=my-devcontainer devcontainer up --workspace-folder <スコープディレクトリ>
 ```
 
 `~/.ssh/config` にコンテナを登録し、接続して開発します:
@@ -99,7 +96,7 @@ cd /workspaces/<your-repo>
 claude
 ```
 
-ポートは publish せず、SSH は接続ごとに `docker exec` 経由でコンテナ内の sshd を起動します。認証は公開鍵のみで、経路がローカルの Docker デーモンでネットワークを経由しないため、ホスト鍵検証は無効にしています。つながらないときは、`docker ps` でコンテナ名と稼働状態を、`ssh -v` で鍵の提示を確認してください。
+ポートは publish しません。認証は公開鍵のみで、経路がローカルの Docker デーモンでネットワークを経由しないため、ホスト鍵検証は無効にしています。つながらないときは、`docker ps` でコンテナ名と稼働状態を、`ssh -v` で鍵の提示を確認してください。
 
 コンテナ内の開発サーバーへは SSH のポートフォワードで届きます（例: `ssh -L 5173:localhost:5173 my-devcontainer`）。追加のスコープは、それぞれプロジェクト名を付けて起動し、`~/.ssh/config` エントリの `ProxyCommand` をそのコンテナ名（例: `oss-workspace-1`）に向けます:
 
@@ -107,13 +104,13 @@ claude
 COMPOSE_PROJECT_NAME=oss devcontainer up --workspace-folder ~/oss
 ```
 
-### ~/.claude として symlink して使う
+### `~/.claude` にリンクして使う
 
-dev container を使わず、`claude-home/` をユーザーレベルの `~/.claude` として symlink しても使えます。同梱資産のパス参照は `~/.claude/...` なので、そのまま動きます。コンテナ利用時と同じく、実行時の変更は checkout への git diff になり、更新は `git pull` で追随できます。ネットワーク隔離やランタイムは付きません。既存の `~/.claude` は先に退避し、残したいファイル（`.credentials.json` など）は checkout 側へマージしてください。
+dev container を使わず、`claude-home/` を Claude Code のユーザーレベル設定ディレクトリ（`~/.claude`。`CLAUDE_CONFIG_DIR` を設定しているならその先）にシンボリックリンクしても使えます。Claude Code は同梱資産をそこから読みます。コンテナ利用時と同じく、実行時の変更は checkout への git diff になり、更新は `git pull` で追随できます。ネットワーク隔離やランタイムは付きません。既存の設定ディレクトリは先に退避し、残したいファイル（`.credentials.json` など）は checkout 側へ移してください（初回にログインし直しても構いません）。
 
 ```bash
 git clone https://github.com/raiich/jumpstarter.git
-ln -s "$PWD/jumpstarter/claude-home" ~/.claude
+ln -s "$PWD/jumpstarter/claude-home" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 claude
 ```
 
@@ -121,21 +118,27 @@ claude
 
 ## ワークフロー
 
-セットアップできたら、`claude` を起動して普段どおり開発するだけです。同梱の Rules / Skills は発動条件に合えば自動で働き、`/名前` で明示的に呼び出すこともできます。特定の場面では、以下のワークフローが使えます。
+セットアップできたら、`claude` を起動して普段どおり開発するだけです。同梱の Rules / Skills は発動条件に合えば自動で働き、`/名前` で明示的に呼び出すこともできます。
 
-### 新機能をスケッチする
+### 機能をスケッチして受け入れまで運ぶ
 
-機能追加に完璧なプロンプトは要りません。`/sketch-feature` は、コードベースを調査しつつ要件をヒアリングし、独立した設計書ではなく**ビルドが通るスケッチ**——doc コメント付きの public 型・シグネチャと、未実装のうちは明示的に失敗するテスト——を実ソースツリーに起こします。
+要求から受け入れまでを、人間が判断するゲートで区切った 2 つのスキルで運びます。各スキルは前のゲートの成果物（スタブ・テスト・コミット）だけを入力に取るので、ゲートで会話を切っても次の起動から続けられます。
+
+`/sketch-feature` は、コードベースを調査しつつ要件をヒアリングし、独立した設計書ではなく**ビルドが通るスケッチ**——doc コメント付きの public 型・シグネチャと、未実装のうちは明示的に失敗するテスト——を実ソースツリーに起こします。スタブ作成はサブエージェントへ委譲し、レビューを通したうえで「何を作るか・どう検証するか」を提示して停止します。
 
 ```
-/sketch-feature CLIにverboseオプションを追加したい
+/sketch-feature 一覧画面が遅いので速くしたい
 ```
 
-あとは `/implement-feature` でスタブを実装に変えます。設計の考え方は [sketch-feature の README](claude-home/skills/sketch-feature/README.md) を参照してください。
+承認したら `/implement-feature` が、未実装マーカーを起点にユニット単位の TDD でスタブを実装に変え、レビュー・検証・強度確認を通して受け入れを提示します。委譲先の探索ログとテストの試行錯誤は戻らないため、長い実行でもコンテキストは判断とレビュー結果に留まります。
+
+```
+/implement-feature 一覧取得のスタブを実装して
+```
+
+受け入れに NG を返したときは、戻り先（スケッチか実装か）を提示して終わります。設計の考え方は [sketch-feature の README](claude-home/skills/sketch-feature/README.md) を参照してください。
 
 ### 設定を継続的に改善する
-
-日々のフィードバックを設定へ反映する仕組みも同梱しています。
 
 `/kaizen` は、セッションで起きた問題を観測し、なぜなぜ分析で根本原因を特定して、設定の改善で再発を防ぎます:
 
@@ -154,7 +157,6 @@ claude
 
 ## 同梱の `claude-home/` の構成
 
-`claude-home/` ディレクトリの各要素が連携して「頑張らない」を実現します。
 `claude-home/settings.json` は出力スタイルの既定を `doya-kouhai-kawaii`（くだけた口調のペルソナ）に設定しています。変更は `/config` から行えます。
 
 ### 頑張らないための Rules
@@ -163,7 +165,6 @@ claude
 
 - 冗長な出力を頑張って読み解く必要はありません → **writing-style**
 - 迎合・未検証の主張を頑張って訂正する必要はありません → **no-sycophancy**
-- 調査・レビュー段階の頼んでいない修正を頑張って差し戻す必要はありません → **phase-discipline**
 - コミット履歴から憶測された意図を頑張って訂正する必要はありません → **no-intent-from-history**
 
 ### 頑張らないための Skills
@@ -173,14 +174,10 @@ claude
 - 中途半端な修正や曖昧な変更依頼で頑張る必要はありません → **fix-well**（曖昧なら着手前に解釈を 1 つに確定し、関連箇所も整合性を保って修正）
 - 1 つの視点で頑張って考え抜く必要はありません → **hyper-think**（並列マルチエージェントでレビュー / 発想）
 - ドキュメントをいきなり最終文で頑張って書く必要はありません → **sketch-doc**（スケルトンで起こして肉付けへ引き継ぎ）
-- スタブの実装で頑張る必要はありません → **implement-feature**（未実装マーカー起点のユニット単位 TDD）
 - 公開前の機微情報チェックで頑張る必要はありません → **publish-gate**（差分から認証情報・個人情報・内部参照を走査）
 
 ---
 
 ## カスタマイズ
 
-同梱の資産は、プロジェクトに合わせて調整できます。
-
-- **スキル・ルールの追加**: `claude-home/skills/` や `claude-home/rules/` にファイルを追加
-- **自動改善**: `/kaizen` / `/import-best-practices`（[ワークフロー](#ワークフロー)参照）
+同梱の資産はプロジェクトに合わせて調整できます。`claude-home/skills/` や `claude-home/rules/` へのファイル追加のほか、`/kaizen` / `/import-best-practices`（[ワークフロー](#ワークフロー)参照）で改善できます。

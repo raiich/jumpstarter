@@ -4,13 +4,9 @@
 
 ## What is Jumpstarter?
 
-A template repository for Claude Code configuration.
-
-Getting the desired output from Claude Code requires providing appropriate prompts.
-Setting up Rules, Skills, and Hooks also takes effort.
-Jumpstarter eliminates these hurdles — just clone and start using it, so you can focus on development itself.
-
-The goal is for users to **not have to struggle** with Claude Code:
+A template repository for Claude Code configuration. The Rules, Skills, and Hooks that normally
+take effort to set up come bundled — just clone and start using it, so you can focus on development
+itself. The goal is for users to **not have to struggle** with Claude Code:
 
 - **No lengthy prompts needed** — Bundled mechanisms carry out codebase investigation, requirements gathering, and
   self-review.
@@ -25,9 +21,8 @@ runs in isolation out of the box.
 
 ## Usage
 
-The main way to use Jumpstarter is the bundled dev container: gather the repos you develop under one
-directory, link the container definition into it once, and develop every repo inside the same
-container. You can also skip the container and link `claude-home/` as `~/.claude`.
+The main way to use Jumpstarter is the bundled dev container; you can also skip the container and
+link `claude-home/` as `~/.claude`.
 
 ### Use the dev container
 
@@ -70,21 +65,22 @@ restarting. The allowed egress domains live in
 `.devcontainer/gateway/acl/allowed-domains.acl`; domains you don't want to commit go in
 `allowed-domains.local.acl` next to it (gitignored, same format).
 
-The checkout's `claude-home/` is mounted as the user-level config (`~/.claude`): the bundled
-Rules / Skills / Hooks apply in every repo without adding files to your repos, and rule / skill /
-settings changes made at runtime (e.g. from `/kaizen`) land in the checkout as reviewable git
-diffs. Claude's auth and history live there too, gitignored — they survive container recreation,
+The checkout's `claude-home/` is mounted as Claude Code's config dir (`CLAUDE_CONFIG_DIR`): the
+bundled Rules / Skills / Hooks apply in every repo without adding files to your repos, and rule /
+skill / settings changes made at runtime (e.g. from `/kaizen`) land in the checkout as reviewable
+git diffs. Claude's auth and history live there too, gitignored — they survive container recreation,
 but `git clean -xdf` in the checkout wipes them.
 
 #### One container per scope
 
 Scopes with different repos or trust levels stay separate: create the `.devcontainer` symlink in each scope directory
-and open each scope in its own VS Code window. Containers are told apart by compose project name;
-the default is `my-devcontainer` (set in `docker-compose.yml`), so pin a distinct
-`COMPOSE_PROJECT_NAME` per scope (e.g. with [direnv](https://direnv.net/)) when the default would
-collide.
+and open each scope in its own VS Code window. Containers are told apart by compose project name,
+which the tooling picks per scope directory, so opening a second scope starts its own workspace and
+gateway containers. Scope directories that share a basename can land on the same project; rename
+one, or pin a distinct `COMPOSE_PROJECT_NAME` per scope (e.g. with [direnv](https://direnv.net/))
+when starting them from the CLI.
 
-Only the mount is separated per scope; `~/.claude` (settings, auth, history) is shared by all
+Only the mount is separated per scope; the config dir (settings, auth, history) is shared by all
 scopes, and repos with the same dirname under different scopes share their per-path Claude state.
 
 #### Exchanging with GitHub
@@ -113,11 +109,13 @@ cp ~/.ssh/<key>.pub <jumpstarter>/.devcontainer/ssh/vscode
 ```
 
 Start the container, pointing at the scope directory (the linked `.devcontainer` supplies the
-definition). On success the result includes `"outcome":"success"`, and `docker ps` shows
+definition). Pin `COMPOSE_PROJECT_NAME` so the container names stay stable for the ssh config —
+left unset, the name is whatever the tooling picks. On success the result includes
+`"outcome":"success"` and the `composeProjectName` used, and `docker ps` shows
 `my-devcontainer-workspace-1` and `my-devcontainer-gateway-1`.
 
 ```bash
-devcontainer up --workspace-folder <scope-dir>
+COMPOSE_PROJECT_NAME=my-devcontainer devcontainer up --workspace-folder <scope-dir>
 ```
 
 Register the container in `~/.ssh/config`, then connect and develop:
@@ -137,10 +135,9 @@ cd /workspaces/<your-repo>
 claude
 ```
 
-No port is published; each connection runs sshd inside the container over `docker exec`. Auth is
-public-key-only, and host-key checking is off because the transport is the local Docker daemon,
-not a network hop. If the connection fails, check the container name and state with `docker ps`,
-and the offered keys with `ssh -v`.
+No port is published. Auth is public-key-only, and host-key checking is off because the transport
+is the local Docker daemon, not a network hop. If the connection fails, check the container name
+and state with `docker ps`, and the offered keys with `ssh -v`.
 
 A dev server in the container is reachable over SSH port forwarding
 (e.g. `ssh -L 5173:localhost:5173 my-devcontainer`). For additional scopes, start each with its
@@ -153,15 +150,16 @@ COMPOSE_PROJECT_NAME=oss devcontainer up --workspace-folder ~/oss
 
 ### Link as `~/.claude`
 
-Without the dev container, symlink `claude-home/` as your user-level `~/.claude` — the bundled assets
-reference `~/.claude/...` paths, so they work there as-is, and as with the container mount, runtime
-changes land in the checkout as reviewable git diffs while updates arrive with `git pull`. You don't
-get the network isolation or bundled runtimes. Move an existing `~/.claude` aside first, and merge
-files you want to keep (e.g. `.credentials.json`) into the checkout.
+Without the dev container, symlink `claude-home/` as Claude Code's user-level config dir:
+`~/.claude`, or `CLAUDE_CONFIG_DIR` if you have set it. Claude Code reads the bundled assets from
+there, and as with the container mount, runtime changes land in the checkout as reviewable git diffs
+while updates arrive with `git pull`. You don't get the network isolation or bundled runtimes. Move
+an existing config dir aside first and merge files you want to keep (e.g. `.credentials.json`) into
+the checkout, or log in again on the first run.
 
 ```bash
 git clone https://github.com/raiich/jumpstarter.git
-ln -s "$PWD/jumpstarter/claude-home" ~/.claude
+ln -s "$PWD/jumpstarter/claude-home" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 claude
 ```
 
@@ -170,26 +168,38 @@ claude
 ## Workflows
 
 Once set up, just launch `claude` and develop as usual. The bundled Rules / Skills kick in on their
-own when their trigger conditions match, and can also be invoked explicitly as `/<name>`. For
-specific situations, the workflows below are available.
+own when their trigger conditions match, and can also be invoked explicitly as `/<name>`.
 
-### Sketch new features
+### Sketch a feature and carry it to acceptance
 
-No need to write a perfect prompt when adding features. `/sketch-feature` investigates the codebase
-while gathering requirements, then produces a **buildable sketch** — public types and signatures with
-doc comments, plus test cases that fail explicitly until implemented — in the real source tree,
-instead of a standalone design doc.
+A request travels to acceptance through two skills, split at the point where a human decides. Each
+one takes only the previous gate's artifacts — stubs, tests, commits — as input, so you can end the
+conversation at a gate and pick up from the next invocation.
+
+`/sketch-feature` investigates the codebase while gathering requirements, then produces a
+**buildable sketch** — public types and signatures with doc comments, plus test cases that fail
+explicitly until implemented — in the real source tree, instead of a standalone design doc. It delegates
+the stub writing to a subagent, runs a review over the result, and stops after presenting what will be
+built and how it will be verified.
 
 ```
-/sketch-feature I want to add a verbose option to the CLI
+/sketch-feature the list view is slow, make it faster
 ```
 
-You then turn the stubs into implementation with `/implement-feature`. For the design rationale, see
-the [sketch-feature README](claude-home/skills/sketch-feature/README.md).
+Once approved, `/implement-feature` turns the stubs into implementation — unit-by-unit TDD driven by the
+unimplemented markers — then reviews, verifies, confirms the verification actually bites, and presents the
+result for acceptance. The subagents' exploration logs and test iterations never return, so a long run
+leaves only decisions and review results in context.
+
+```
+/implement-feature implement the list query stubs
+```
+
+Rejecting the acceptance points back at the gate to restart from — sketch or implementation. For the
+design rationale, see the
+[sketch-feature README](claude-home/skills/sketch-feature/README.md).
 
 ### Continuously improve Claude Code settings
-
-Mechanisms for feeding daily feedback back into the settings are also bundled.
 
 The `/kaizen` command observes problems that arose during the session, identifies root causes via 5 Whys analysis, and
 prevents recurrence by updating settings:
@@ -209,7 +219,6 @@ The `/import-best-practices` command imports best practices from online articles
 
 ## What ships in `claude-home/`
 
-The elements in the `claude-home/` directory work together to achieve the "no struggle" experience.
 The content under `claude-home/` (rules, skills, and their docs) is written in Japanese.
 `claude-home/settings.json` also sets the default output style to `doya-kouhai-kawaii` (a casual Japanese persona);
 switch it with `/config`.
@@ -220,7 +229,6 @@ Rules that ensure consistent quality without users having to give instructions e
 
 - No need to struggle reading verbose output → **writing-style**
 - No need to struggle correcting flattery / unverified claims → **no-sycophancy**
-- No need to struggle reverting unrequested fixes in research or review phases → **phase-discipline**
 - No need to struggle correcting intent guessed from commit history → **no-intent-from-history**
 
 ### Skills for not struggling
@@ -230,14 +238,12 @@ Beyond the workflows above, these skills (`claude-home/skills/`) cut everyday fr
 - No need to struggle with half-finished fixes or ambiguous change requests → **fix-well** (pins the interpretation down first when ambiguous, then fixes the related spots too, consistently)
 - No need to struggle thinking from a single angle → **hyper-think** (parallel multi-agent review / ideation)
 - No need to struggle drafting documents straight into final prose → **sketch-doc** (skeleton-level drafts handed off for fleshing out)
-- No need to struggle turning sketched stubs into working code → **implement-feature** (unit-by-unit TDD driven by the unimplemented markers)
 - No need to struggle hunting sensitive info before publishing → **publish-gate** (scans the diff for credentials, personal info, and internal references)
 
 ---
 
 ## Customization
 
-You can adjust the bundled assets to suit your projects.
-
-- **Add skills and rules**: Add files to `claude-home/skills/` or `claude-home/rules/`
-- **Auto-improvement**: `/kaizen` / `/import-best-practices` (see [Workflows](#workflows))
+Adjust the bundled assets to suit your projects: add files to `claude-home/skills/` or
+`claude-home/rules/`, or improve them with `/kaizen` / `/import-best-practices` (see
+[Workflows](#workflows)).

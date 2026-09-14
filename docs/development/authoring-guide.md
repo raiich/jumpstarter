@@ -1,23 +1,15 @@
 # Authoring Guide for Skills / Agents / Instructions
 
-Conventions for editing skills, agents, and rule files under `claude-home/`. This file focuses on "how to write"; it
-lives in `docs/development/`, outside the mounted assets. The target environment is Claude Code.
+Conventions for editing skills, agents, and rule files under `claude-home/`. This guide lives outside the
+mounted assets, so skills cannot link to it. The target environment is Claude Code.
 
 ## Template Purity
 
-`claude-home/` is the body served as `~/.claude` — bind-mounted in the dev container, or symlinked there. Keep
-jumpstarter-specific concerns out of `claude-home/` so the served assets are free of the maintainer's situation.
-
-- **In `claude-home/`**: only content that makes sense in any
-  project that adopts this template. No references to jumpstarter-specific facts (maintainer's directory layout,
-  internal mirrors, etc.).
-- **Maintainer-specific guidance**: lives in the root `CLAUDE.md`, `docs/development/`, user-home memory — not in
-  tracked `claude-home/` files.
-- **Authoring test**: "Would this make sense in any repo developed with these assets as `~/.claude`?" If no,
-  it doesn't belong in `claude-home/`.
-
-The rule applies inside skills as well: `SKILL.md` bodies and `references/` must not assume any
-jumpstarter-repo-specific structure.
+`claude-home/` is the body served as `~/.claude` — bind-mounted in the dev container, or symlinked there. The
+authoring test: "Would this make sense in any repo developed with these assets as `~/.claude`?" If no, it doesn't
+belong in `claude-home/` — jumpstarter-specific facts (the maintainer's directory layout, internal mirrors, etc.)
+go to the root `CLAUDE.md`, `docs/development/`, or user-home memory. The test applies inside skills as well:
+`SKILL.md` bodies and `references/` must not assume any jumpstarter-repo-specific structure.
 
 ## File Responsibilities
 
@@ -28,6 +20,45 @@ Each skill lives at `claude-home/skills/<name>/` and contains:
 | `SKILL.md`                                 | Skill policy, flow, principles, with concrete tool names inline    | Bulky support material (→ `references/`)                |
 | `references/*.md`, `*-mode.md`, etc.       | Supplementary docs split by concern (templates, decision criteria) | The skill's main flow                                   |
 | `README.md`                                | User-facing usage examples (concrete invocation samples OK)        | Internal specifications                                 |
+
+## Frontmatter and Invocation Control
+
+`disable-model-invocation: true` restricts a skill to `/name`. It also removes the skill from every path that
+has no user to type it: Claude cannot reach it from another skill's flow, it is not preloaded into subagents,
+and a scheduled task naming it as the prompt does not run it ✅. A skill meant to run unattended (an autonomous
+pass, a scheduled loop) must therefore not carry the field. Invocation stays steered by `description` alone
+(see [Writing `description`](#writing-description)); the body's 起動条件 section constrains what the skill does
+once started, not whether it starts. Pair such a skill with `disallowed-tools: AskUserQuestion` so it records
+and stops rather than blocking on a prompt nobody will answer ✅.
+
+`context: fork` runs the skill body in its own subagent context: the content becomes the prompt and `agent:`
+picks the execution environment. A backgrounded fork applies its edits outside session checkpoints, so
+`/rewind` does not undo them; set `background: false` when the caller must stay in the checkpoint stream ✅.
+
+## Delegating a Phase to a Subagent
+
+A subagent carries no conversation history and cannot ask the user anything, so a delegation prompt has to
+hand over the whole input: what was decided, which procedure file to follow (by path — the subagent reads the
+file rather than invoking a skill, which also sidesteps `disable-model-invocation`), the boundaries, the
+completion condition, and what to report.
+
+When the delegating skill is the one named after the work — an orchestrator that gathers requirements,
+delegates, reviews, and gates — point the prompt at a worker `references/procedure.md`, not at the
+orchestrator's own `SKILL.md`. The self-reference would hand the subagent the review and gate phases it must
+not run. That procedure file is the one supplementary file that cannot inherit terminology from `SKILL.md`:
+the subagent reads only it.
+
+Naming what to leave *out* of the report is the lever that keeps the parent's context small — without it the
+subagent returns its whole working narrative.
+
+## Scheduling an Unattended Run
+
+Cloud routines execute against a fresh clone and cannot read the local machine ✅, so a pass that reads
+`~/.claude/repos/` or the working tree has to start from a local scheduler. `/loop` and the session cron tools
+keep their jobs in the session, and a recurring one expires seven days after creation ✅, so they need the
+session open; a desktop scheduled task or a system cron calling `claude -p` does not. `-p` starts in `default`
+permission mode (spelled `manual` as an alias), which prompts ✅, so an unattended pass must pass
+`--permission-mode` explicitly or it stalls on the first prompt.
 
 ## `references/*.md`
 
@@ -76,9 +107,6 @@ body:
    `sketch-feature/references/testing.md` as a canonical example
 4. **Body.** Sections grouped by sub-topic, headed by search-friendly vocabulary
 
-For files at or under ~80 lines the minimum-set block is overhead — just lead with the opening line, optional
-related-files block, and the body.
-
 ### Maintenance policy
 
 - **No frontmatter.** Loaded on demand via file-path link; no `applyTo` / `description` is needed
@@ -87,10 +115,9 @@ related-files block, and the body.
   (e.g., `## 1. 直接原因の特定`) since the step order is intrinsic to the content
 - **Granularity.** Keep each entry to a single perspective. Perspective files default to prose, bullets, or lookup
   tables. Inline code snippets stay rare and minimal; long procedures or worked examples belong in their own file
-- **Size guidance.** Aim for ≤ 150 lines per file. Beyond that, the agent either full-reads (cost) or scans the
-  minimum-set block (which is why ~80 lines is the trigger for adding one). Files over 200 lines are split candidates;
-  a large perspective catalog is often better re-expressed as a derivation procedure plus a long-tail safety net (see
-  the taxonomy note above)
+- **Size guidance.** Aim for ≤ 150 lines per file — beyond that an agent either full-reads (cost) or falls back
+  to the minimum-set block. Files over 200 lines are split candidates, except a large perspective catalog, which
+  is re-expressed per the taxonomy note above rather than split
 - **Handling duplication.** When similar perspectives appear across files, keep the shared method in the derivation
   procedure (e.g., `derive-perspectives.md`) and restrict perspective files to the easily-missed long tail
 - **Naming.** kebab-case. Within a skill's `references/`, bare topic words (`security.md`, `testing.md`) suffice —
@@ -104,21 +131,13 @@ related-files block, and the body.
 Place files under the skill that most naturally consults them. Cross-skill reference is allowed (relative path); when
 the same perspective is needed from multiple skills, keep it in one location and link.
 
-`references/*.md` differs from `claude-home/rules/*.instructions.md`: rules are always loaded and govern surface form
-(style, review), while `references/*.md` are loaded on demand and cover design considerations.
-
 ## Rule Files (`claude-home/rules/`)
 
 Files under `claude-home/rules/*.instructions.md` are always loaded into every conversation via the global instruction
-mechanism. Do not link to them by file path from `SKILL.md`, `*-mode.md`, or skill-local
-`references/*.md` — the rule is already in context, so the link adds noise without adding signal, and the path also
-tends to rot when files are renamed or moved.
-
-Unlike `references/*.md`, each rule carries `applyTo: "**"` (plus a short `description`) frontmatter; Claude ignores
-`applyTo` and loads the rule globally regardless.
-
-When skill content needs to invoke a rule, reference it by concept (e.g., "セルフレビュー", "記法・文体") rather
-than file path. The same skill-isolation rule applies to `claude-home/references/*.md` (see next section).
+mechanism. Unlike `references/*.md`, each rule carries `applyTo: "**"` (plus a short `description`) frontmatter;
+Claude ignores `applyTo` and loads the rule globally regardless. Skill content references rules by concept
+(e.g., "セルフレビュー", "記法・文体"), never by file path — see
+[Link rules (skill isolation)](#link-rules-skill-isolation).
 
 ### Terse is necessary but not sufficient — make rules verifiable
 
@@ -126,9 +145,14 @@ An always-loaded rule earns its cost only if an agent can hold output against it
 concise", "stay consistent") can't be confirmed or refuted. Write rules a reviewer can check a span against and
 call pass/fail:
 
-- **Pair policy with signature.** Each concern carries both *how to write* (方針) and *how to verify and fix a deviation*
-  (検証と修正: a scannable check paired with its fix), co-located so the verifiable form is tightened in one
-  place. `writing-style.instructions.md` is the canonical example.
+- **Pair policy with signature.** Each concern carries both *how to write* (方針) and *how to verify and fix a
+  deviation* (検証と修正: a scannable check paired with its fix), co-located so the verifiable form is tightened
+  in one place. `writing-style.instructions.md` is the canonical example. The two headings are slots, not
+  formatting: an addition without a checkable form leaves one visibly empty, and the policy line is what lets a
+  reader generalize past the listed signatures — so a compression pass must not fold them into a single list.
+- **Keep the gate.** A `## セルフチェック` section carries the loop (応答送信前に確認する。いずれかが「未」なら修正して
+  再確認する) plus only the checks that add a detection method or a fallback action beyond the policy above.
+  Folding it into a `送信前:` bullet drops the loop and hides the gate among policy items.
 - **Signature, not adjective.** A checkable rule names something to scan for — a phrase, structure, or marker
   (`なぜなら`, `〜しますか`, a 3-column table) — not an end-state quality word.
 - **State the procedure, not the symptom.** For a check that needs judgment, name *how to detect* — what to
@@ -222,21 +246,29 @@ restatement, naming) live in `claude-home/references/CLAUDE.md`, which loads whe
 
 ## Approval Gates in Skill Flows
 
-A confirmation point in a flow (承認ゲート) is not free: it costs the user a round-trip — roughly the same as one
-correction issued after seeing the result. A gate pays off only when it heads off *several* corrections or an
-*irreversible* outcome, not when it merely front-loads a single adjustment the user could make just as easily
-afterward.
-
-Default to **fix-afterward**: produce the deliverable, report what was assumed, and let the user correct it in one
-pass. Add a gate only when:
+A confirmation point in a flow (承認ゲート) costs the user a round-trip — roughly the same as one correction issued
+after seeing the result. Default to **fix-afterward**: produce the deliverable, report what was assumed, and let the
+user correct it in one pass. Add a gate only when:
 
 - A wrong guess propagates into many correction rounds (e.g., an unverified premise the whole result rests on), or
 - The action is destructive or irreversible.
 
-This is why the design skills gate only on `❓` assumptions and just before irreversible operations, then run to
-completion without further gates. When authoring a flow — especially `kaizen`'s mechanization proposals — weigh any
-new gate against fix-afterward by this test before adding it. A skill that ships downstream restates this guard in its
-own body, since it cannot link to this doc.
+The design skills therefore gate only on `❓` assumptions and just before irreversible operations, then run to
+completion. Weigh any new gate against fix-afterward by this test. A skill that ships downstream restates this guard
+in its own body.
+
+The test decides whether a gate exists, not whether it fires: once placed, a gate stops on every pass, including one
+where nothing needs judging. Where the gate doubles as a skill boundary (below), that stop is also what hands the next
+segment its starting point.
+
+### Gates as skill boundaries
+
+A gate that always stops is also where the user's session tends to end — they read the presentation, decide,
+and often clear the context before answering. A flow carrying more than one such gate therefore splits into
+one skill per gate-to-gate segment. Each segment locates itself from the artifacts the previous one left
+behind (stubs, unimplemented markers, test results, commits) instead of conversation history, so give it a
+再開 section naming those artifacts. The segment ends by presenting and pointing at the next skill; it does
+not invoke it.
 
 ## Skill `README.md` Body
 
@@ -255,15 +287,15 @@ Keep examples concrete but generic — template purity applies, so don't encode 
 ## YAML Frontmatter
 
 - Do not write `tools` / `allowed-tools` — narrowing is unneeded under devcontainer + auto/edit mode
-- `description` is the **auto-invocation trigger**. Include trigger and non-trigger conditions
+- `description` is the auto-invocation matcher — see [Writing `description`](#writing-description)
 - `name` is required on skills and must match the directory name
 
 ## Where to Put What
 
 Decide based on which phase you want to affect.
 
-- **Invocation decision** (before the skill starts): only the frontmatter `description` is read. Trigger conditions,
-  examples, and exclusions must go in `description`
+- **Invocation decision** (before the skill starts): only the frontmatter `description` is read — trigger
+  conditions belong there
 - **Post-invocation behavior**: write directly in the `SKILL.md` body
 - **`references/`**: only read when the body explicitly references them; has no effect on invocation. Split off only
   when multiple skills share the reference or the body has grown too large
@@ -284,19 +316,19 @@ Before writing the description, decide whether auto-invocation is needed at all:
   multi-agent thinker, a URL-driven importer). Set `disable-model-invocation: true` and write a single short sentence —
   the user types `/<name>` to invoke.
 
+- **Unattended-reachable**: the skill has to start with nobody typing anything (a scheduled task, a `claude -p`
+  run), so it cannot carry `disable-model-invocation`. Write the description as for explicit-only, naming the
+  artifact it consumes rather than a task shape, so ordinary prompts do not match it.
+
 Auto-invocation is opt-in. If natural-language matching brings little value, prefer explicit-only to avoid false
 positives and description bloat.
 
-**Caveat — inter-skill calls**: `disable-model-invocation: true` removes the skill from the available-skills list
-entirely, so other skills can't call it via the Skill tool either. If a skill is meant to be invoked from another
-skill's body via the Skill tool, do **not** set `disable-model-invocation: true`. Workarounds when you still want to
-suppress auto-fire:
-
-1. Leave `disable-model-invocation` unset and keep the description tight (one short sentence) — the matcher cost is
-   modest and the skill stays callable.
-2. Reference the callee via a Markdown link to its `SKILL.md` (e.g., `[callee-skill](../callee-skill/SKILL.md)
-   を読んで...`) instead of "execute the X skill". The caller's Claude reads the file and follows it; this works
-   regardless of `disable-model-invocation`.
+**Caveat — inter-skill calls**: `disable-model-invocation: true` also removes the skill from the Skill tool (see
+[Frontmatter and invocation control](#frontmatter-and-invocation-control)), so a skill meant to be invoked from
+another skill's body must not set it. To still suppress auto-fire, either leave the field unset and keep the
+description to one short sentence, or have the caller link to the callee's `SKILL.md` by file path (e.g.,
+`[callee-skill](../callee-skill/SKILL.md) を読んで...`) — the caller's Claude reads and follows the file regardless
+of `disable-model-invocation`.
 
 ### Step 2: write the description
 
@@ -309,9 +341,8 @@ For an auto-invocable skill, include:
 
 For an explicit-only skill, one short sentence describing what it does for the user typing `/<name>` is enough. Do
 **not** restate "explicit-only" / "no auto-fire" / 「明示呼び出し専用」 in the description text —
-`disable-model-invocation: true` already conveys that to the matcher, and the extra prose only adds permanent context
-overhead. Also drop trigger / non-trigger examples (e.g., 「発動: ...」 / 「非発動: ...」): they exist to steer
-auto-invocation, and the matcher is disabled.
+`disable-model-invocation: true` already conveys that to the matcher. Also drop trigger / non-trigger examples
+(e.g., 「発動: ...」 / 「非発動: ...」): they steer auto-invocation, and the matcher is disabled.
 
 ### Step 3: remove execution detail
 
@@ -389,25 +420,38 @@ mechanism for shared references.
 The single-concern-per-file structure makes `references/*.md` stable link targets. The "stay caller-agnostic at
 the entry point" rule above still applies to `SKILL.md` / `*-mode.md` bodies.
 
+### A shared step reference states caller precedence
+
+A `references/*.md` describing a step several skills run at the same point in their flow (review, commit, report)
+is also reachable from a phase that already performs that step — a review phase whose fix step links the same file
+re-enters review. Such a file opens by naming which policy wins: the caller's, when it is invoked as part of one.
+`fix-well/references/finish-changes.md` is the example — the skills that review before their gate reach it through
+`fix-well`'s own flow, so it states that a caller's review and approval policy takes precedence.
+
 ## Review Checklist
 
 When editing or reviewing PRs. Each row below is a checkable `Aspect → Check` item, so a change can be
-confirmed pass/fail; when you add a convention elsewhere in this guide, add its row here rather than
-leaving it as prose:
+confirmed pass/fail:
 
 | Aspect                     | Check                                                                                                                           |
 |----------------------------|---------------------------------------------------------------------------------------------------------------------------------|
 | Frontmatter                | No `tools` / `allowed-tools` slipped in                                                                                         |
-| Self-references            | The skill's own name is not hardcoded in its internal docs                                                                      |
+| Self-references            | The skill's own name is not hardcoded in its internal docs, bar a delegation prompt's `references/procedure.md` path and a literal marker it stamps into generated output |
 | Reference direction        | Depended-on skills don't name their callers in `SKILL.md` / `*-mode.md`; `references/*.md` cross-refs are OK in both ways       |
-| `description`              | (1) auto vs explicit-only decided; (2) purpose + trigger only, no execution detail; (3) non-trigger added when ambiguity exists |
+| `description`              | (1) auto / explicit-only / unattended-reachable decided; (2) purpose + trigger only, no execution detail; (3) non-trigger added when ambiguity exists |
 | Flow gates                 | Confirmation points earn their place via multi-round correction cost or irreversibility; otherwise fix-afterward                |
+| Gate segmentation          | A flow with multiple always-stop gates splits one skill per segment, each with a 再開 section naming the artifacts it reads      |
+| Delegation target          | An orchestrator's delegation prompt points at a worker `references/procedure.md`, not at its own `SKILL.md`                      |
+| Delegation prompt          | The prompt carries input, procedure path, boundaries, completion condition, and what to leave out of the report                  |
+| Unattended invocation      | A skill reachable with no user typing carries no `disable-model-invocation` and sets `disallowed-tools: AskUserQuestion`         |
+| Unattended scheduling      | A pass reading local state starts from a local scheduler, and a `claude -p` call passes `--permission-mode`                      |
 | Terminology                | "Slash command" used only for built-ins, not for skill `/<name>`                                                                |
 | Impact scope               | When renaming identifiers / paths, references (links, examples, other skills) follow                                            |
 | Rule application           | Relevant `claude-home/rules/*.instructions.md` and `claude-home/references/*.md` are applied to the edit itself                         |
 | Skill isolation            | No file-path link from skill assets to `claude-home/rules/*` or `claude-home/references/*`; concept-name references used instead        |
 | Reference dedup            | A `claude-home/references/*` linked from a rule adds examples / tables / edge-case rulings, not a restatement of the rule's always-loaded principle |
 | Rule verifiability         | Each new/edited `claude-home/rules/*` constraint is a scannable signature (→ 確認 → 直す) or is split into policy + self-review; no vague aspiration left as the operative rule |
+| Shared step reference      | A `references/*.md` naming a flow step reachable from a phase that already runs it opens by saying which policy wins |
 | Convention verifiability   | A convention added to this guide is checkable (signature / `Aspect → Check` / grep) with a matching row here — not a prose-only aspiration |
 
 ## Runtime Placement (dev container)
@@ -422,8 +466,11 @@ How tracked `claude-home/` assets reach Claude Code at runtime, and the authorin
 - A git worktree needs no `.claude` of its own — user-level `~/.claude` reaches it too, so
   `claude-home/bin/worktree` leaves the checkout's `claude-home` untouched. A symlink displacing a tracked one
   would make git report the whole directory as deleted and route edits to the link target's branch ✅
+- `claude-home/settings.json` command paths (hooks, statusline) are run through a shell, so they name the
+  config dir as `"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/..."` ✅ — a literal `~/.claude` resolves from `$HOME`
+  and misses a relocated config dir.
 - Path references in `claude-home/` content distinguish the two locations: `~/.claude/...` names the shared
-  runtime location (e.g. `~/.claude/repos/<repo>/`); `.claude/...` names files in a repo tree. Check: each
+  runtime location; `.claude/...` names files in a repo tree. Check: each
   hit of `grep -rn '.claude/' claude-home --include='*.md'` without the `~/` prefix means a repo tree, not the
   runtime location.
 

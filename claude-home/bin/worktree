@@ -3,6 +3,17 @@
 # remove it on exit (unless another session is still inside it).
 set -euo pipefail
 
+# Bash completion via `complete -C <this script> worktree`: bash passes (command, word, previous word).
+# Remote branches are offered without the remote prefix so `git worktree add` DWIMs a tracking branch.
+if [ -n "${COMP_LINE-}" ]; then
+  [ "$3" = "$1" ] || exit 0
+  # Silence errors outside a repo; they would print over the prompt.
+  { git for-each-ref --format='%(refname:lstrip=2)' refs/heads
+    git for-each-ref --format='%(refname:lstrip=3)' refs/remotes; } 2>/dev/null \
+    | awk -v p="$2" '$0 != "HEAD" && index($0, p) == 1' | sort -u
+  exit 0
+fi
+
 branch=$1
 # Anchor to the main worktree even when run from inside a worktree (avoid chained links).
 base=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")

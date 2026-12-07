@@ -99,4 +99,4 @@ EFFORT_SEG=""
 # Last-update marker: script run time (updates on events, frozen while idle). Show TZ too so prompt time can be derived from response time - duration
 TS=$(TZ=Asia/Tokyo date '+%H:%M %Z')
 
-printf '%s\n' "${CYAN}${MODEL}${EFFORT_SEG}${RESET} ${DIM}·${RESET} ${DIR_DISP}${GIT_SEG} ${DIM}·${RESET} ${BAR_COLOR}${BAR} ${USED}%${RESET} ${DIM}@${TS}${RESET}"
+printf '%s\n' "${CYAN}${MODEL}${EFFORT_SEG}${RESET} ${DIM}·${RESET} ${DIR_DISP}${GIT_SEG} ${DIM}·${RESET} ${BAR_COLOR}${BAR} ${USED}%${RESET} ${DIM}· ${TS}${RESET}"

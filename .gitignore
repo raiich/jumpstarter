@@ -28,6 +28,7 @@ claude-home/repos/
 claude-home/session-env/
 claude-home/sessions/
 claude-home/shell-snapshots/
+claude-home/state/
 claude-home/telemetry/
 claude-home/.claude.json
 claude-home/.claude.json.backup

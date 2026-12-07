@@ -9,19 +9,19 @@
 	"service": "workspace",
 
 	"features": {
-		"ghcr.io/devcontainers/features/dotnet:2": {
-			"version": "10.0"
-		},
+//		"ghcr.io/devcontainers/features/dotnet:2": {
+//			"version": "10.0"
+//		},
 		"ghcr.io/devcontainers/features/node:1": {
 			"version": "24"
 		},
 		"ghcr.io/devcontainers/features/python:1": {
 			"version": "3.14"
 		},
-		"ghcr.io/devcontainers/features/git-lfs:1": {
-			"version": "latest",
-			"autoPull": false
-		},
+//		"ghcr.io/devcontainers/features/git-lfs:1": {
+//			"version": "latest",
+//			"autoPull": false
+//		},
 		"ghcr.io/devcontainers/features/go:1": {
 			"version": "latest"
 		},
@@ -50,5 +50,17 @@
 	// internal network carries no published ports; plain `ssh` uses -L instead.
 	"forwardPorts": [5173],
 	"workspaceFolder": "/workspaces",
-	"remoteUser": "vscode"
+	"remoteUser": "vscode",
+	"customizations": {
+		"vscode": {
+			// Keep the host's GitHub login out of git in the container. The
+			// Dev Containers credential helper is installed by the host-side
+			// extension, so dev.containers.gitCredentialHelperConfigLocation
+			// has to be "none" in the host's user settings; it is ignored here.
+			"settings": {
+				"git.terminalAuthentication": false,
+				"github.gitAuthentication": false
+			}
+		}
+	}
 }

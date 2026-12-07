@@ -1,4 +1,5 @@
 {
+  "syncClaudeAiSkills": false,
   "env": {
     "CLAUDE_CODE_SUBAGENT_MODEL": "opus"
   },
@@ -42,7 +43,6 @@
     "command": "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline.sh\""
   },
   "outputStyle": "doya-kouhai-kawaii",
-  "effortLevel": "high",
   "tui": "fullscreen",
   "theme": "dark",
   "inputNeededNotifEnabled": true,

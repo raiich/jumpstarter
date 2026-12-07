@@ -23,9 +23,17 @@ Claude Code の利用で**ユーザーが頑張らない**ことを目指しま�
 
 **スコープ**とは、同じコンテナに見せてよいリポジトリ群（信頼レベル）の単位で、ホスト上の 1 つの親ディレクトリ（スコープディレクトリ）にまとめます。スコープ内の全リポジトリで 1 つのコンテナを共用します。
 
-前提: Docker と、VS Code（Dev Containers 拡張）。
+前提: Docker と、VS Code（Dev Containers 拡張）。ホスト側 VS Code のユーザー設定に次を追加してください。追加しないと、コンテナ内の git と Docker が VS Code 経由でホストの資格情報を使えてしまいます。
 
-jumpstarter を好きな場所に clone します。どのスコープからも同じチェックアウトを使うため、clone は 1 つで足ります。開発するリポジトリはスコープディレクトリ配下へ clone します（コンテナは GitHub の資格情報を持たないため、clone はホスト側で行います）。
+```jsonc
+"dev.containers.gitCredentialHelperConfigLocation": "none",
+"dev.containers.copyGitConfig": false,
+"dev.containers.dockerCredentialHelper": false
+```
+
+ホストの SSH エージェント（`SSH_AUTH_SOCK`）は VS Code が転送したままなので、そこに読み込んだ鍵はコンテナから使えます。`ssh.github.com:443` 経由での GitHub へのアクセスも含みます。
+
+jumpstarter を好きな場所に clone します。どのスコープからも同じチェックアウトを使うため、clone は 1 つで足ります。開発するリポジトリはスコープディレクトリ配下へ clone します（コンテナは GitHub の HTTPS 用資格情報を持たないため、clone はホスト側で行います）。
 
 ```bash
 git clone https://github.com/raiich/jumpstarter.git
@@ -59,7 +67,7 @@ claude
 
 #### GitHub とのやり取り
 
-コンテナに GitHub の資格情報を置いていないため、コンテナ内のエージェントは `gh` を使えません。private リポジトリの clone や push は、資格情報を持つホスト側で行います（作業ツリーはマウントで共有されます。public リポジトリは HTTPS ならコンテナ内からも clone できます）。
+コンテナに GitHub の HTTPS 用資格情報を置いていないため、コンテナ内のエージェントは `gh` を使えません。private リポジトリの clone や push は、資格情報を持つホスト側で行います（作業ツリーはマウントで共有されます。public リポジトリは HTTPS ならコンテナ内からも clone できます）。
 
 Issue と PR は、ホスト側で対象リポジトリから `issues-pull` / `issues-push` / `pr-create` を実行すると（`jumpstarter/bin` を `PATH` に入れるか、フルパスで呼びます）、`.local/` 配下の `.md` としてやり取りできます。前提とファイル形式は [bin/README.md](bin/README.md) を参照してください。
 
@@ -124,7 +132,7 @@ claude
 
 要求から受け入れまでを、人間が判断するゲートで区切った 2 つのスキルで運びます。各スキルは前のゲートの成果物（スタブ・テスト・コミット）だけを入力に取るので、ゲートで会話を切っても次の起動から続けられます。
 
-`/sketch-feature` は、コードベースを調査しつつ要件をヒアリングし、独立した設計書ではなく**ビルドが通るスケッチ**——doc コメント付きの public 型・シグネチャと、未実装のうちは明示的に失敗するテスト——を実ソースツリーに起こします。スタブ作成はサブエージェントへ委譲し、レビューを通したうえで「何を作るか・どう検証するか」を提示して停止します。
+`/sketch-feature` は、要求を独立した設計書ではなく**ビルドが通るスケッチ**——doc コメント付きの public 型・シグネチャと、未実装のうちは明示的に失敗するテスト——へ起こします。スタブ作成はサブエージェントへ委譲し、レビューを通したうえで「何を作るか・どう検証するか」を提示して停止します。
 
 ```
 /sketch-feature 一覧画面が遅いので速くしたい

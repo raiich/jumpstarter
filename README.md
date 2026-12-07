@@ -29,11 +29,22 @@ link `claude-home/` as `~/.claude`.
 A **scope** is the set of repos (one trust level) you let a single container see, gathered under one
 parent directory on the host (the scope directory). All repos in a scope share one container.
 
-Prerequisites: Docker, and VS Code with the Dev Containers extension.
+Prerequisites: Docker, and VS Code with the Dev Containers extension. Add the following to VS Code's
+user settings on the host; without them, git and Docker in the container can use the host's
+credentials through VS Code.
+
+```jsonc
+"dev.containers.gitCredentialHelperConfigLocation": "none",
+"dev.containers.copyGitConfig": false,
+"dev.containers.dockerCredentialHelper": false
+```
+
+VS Code still forwards the host's SSH agent (`SSH_AUTH_SOCK`), so keys loaded there stay usable from
+the container, including against GitHub over `ssh.github.com:443`.
 
 Clone jumpstarter anywhere — every scope uses the same checkout, so one clone is enough. Clone the
-repos you develop under the scope directory; the container holds no GitHub credentials, so clone on
-the host.
+repos you develop under the scope directory; the container holds no GitHub HTTPS credentials, so
+clone on the host.
 
 ```bash
 git clone https://github.com/raiich/jumpstarter.git
@@ -85,7 +96,7 @@ scopes, and repos with the same dirname under different scopes share their per-p
 
 #### Exchanging with GitHub
 
-The container holds no GitHub credentials, so agents inside it cannot use `gh`. Clone and push
+The container holds no GitHub HTTPS credentials, so agents inside it cannot use `gh`. Clone and push
 private repos on the host, which has the credentials (the working trees are shared through the
 mount; public repos can also be cloned from inside over HTTPS).
 
@@ -176,11 +187,10 @@ A request travels to acceptance through two skills, split at the point where a h
 one takes only the previous gate's artifacts — stubs, tests, commits — as input, so you can end the
 conversation at a gate and pick up from the next invocation.
 
-`/sketch-feature` investigates the codebase while gathering requirements, then produces a
-**buildable sketch** — public types and signatures with doc comments, plus test cases that fail
-explicitly until implemented — in the real source tree, instead of a standalone design doc. It delegates
-the stub writing to a subagent, runs a review over the result, and stops after presenting what will be
-built and how it will be verified.
+`/sketch-feature` turns a request into a **buildable sketch** — public types and signatures with doc
+comments, plus test cases that fail explicitly until implemented — in the real source tree, instead of
+a standalone design doc. It delegates the stub writing to a subagent, runs a review over the result, and stops
+after presenting what will be built and how it will be verified.
 
 ```
 /sketch-feature the list view is slow, make it faster

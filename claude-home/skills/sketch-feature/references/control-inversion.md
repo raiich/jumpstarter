@@ -2,8 +2,6 @@
 
 コールバックや「処理を受け取るための interface」を書きたくなったとき、その手前の処理フローに改善余地がないか判断する基準。設計・実装・修正で、読みにくさの原因が制御構造にあるときに参照する。
 
-設計観点全般の導出は [derive-perspectives.md](derive-perspectives.md)、取りこぼしは [missable-checklist.md](missable-checklist.md) を併用する。本ファイルは「誰が誰を呼ぶか」に起因する可読性に絞る。
-
 ## 診断: 可読性を下げるのは「制御の反転（push）」
 
 本質は func か interface かではなく、制御の向きにある。呼び出し先が呼び出し元のコードを呼び返す形（push）では、読み手は上から下に追えず、ロジックが渡した処理の中へ飛ぶ。コールバックも「処理を受け取るための interface」も同じ push であり、interface 化しても可読性は変わらない。
@@ -29,6 +27,7 @@ interface を一括りにしない。呼び出し元が次を引き出す形（p
 最も狭い形を選んだ上で、次は push でよい。
 
 - **リソースの囲い込み**: setup/teardown を保証するため呼び出し元のコードを挟む（トランザクション・ロック）
+- **状態の閉じ込め**: 1 つのタスクに閉じ込めた状態へ、処理を投入して触らせる（Dispatcher。[concurrency.md](concurrency.md)）
 - **実行時の真の多態**: 多数の実装を動的に差し替える
 - **本質的に非同期・イベント駆動**: イベント購読・pub/sub
 - **ホットパスの push イテレータ**: 中間列の確保が高くつく場合
@@ -37,6 +36,6 @@ interface を一括りにしない。呼び出し元が次を引き出す形（p
 
 - **スライス・map を返す**を既定とする。`for _, x := range f(...)` が最も読みやすい
 - **`iter.Seq` / `iter.Seq2`（Go 1.23 以降）** を遅延・巨大・無限列に使う。実体は `func(yield func(V) bool)` という push だが、呼び出し元は `for v := range seq` と pull で読める。反転を言語の `range` の裏へ隠せる
-- **チャネル + goroutine** はストリーミング＋並行のときだけ。`context` でのキャンセルと、送信側の終了保証（goroutine リーク対策）をセットにする
+- **チャネル + goroutine** を API の形にするのはストリーミング＋並行のときだけ。`context` でのキャンセルと、送信側の終了保証（goroutine リーク対策）をセットにする。内部で値の所有権を渡すチャネルは同期手段の選択の話で、[concurrency.md](concurrency.md) に従う
 - **ハンドラ型と pull 型の interface を区別する**。`io.Reader` / `io.Writer` のように呼び出し元が駆動する 1 メソッド interface は読みやすい。`fn func(T) error` を受け取る形・呼び返されるハンドラ interface は push であり、上の打ち手を先に検討する
 - **前後の囲い込みは `defer` を優先**。`WithLock(func(){ ... })` より、リソースを返して呼び出し元が `defer unlock()` する形が直線的なことが多い。解放保証をライブラリ側に寄せたいときだけクロージャ受け取りにする

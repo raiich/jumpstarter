@@ -1,6 +1,6 @@
 # 機微情報チェックリスト
 
-追跡対象ファイルに対する走査カテゴリ・コマンド・許可基準。各パターンはノイズ前提で、ヒットは許可対象と照合してトリアージする。
+機微情報の走査カテゴリ・コマンド・許可基準。各パターンはノイズ前提で、ヒットは許可対象と照合してトリアージする。
 
 ## 検査カテゴリ
 
@@ -27,42 +27,42 @@
 
 ## 走査手順
 
-対象ファイル集合を `FILES` に取り、各パターンを走査する。範囲に応じて `FILES` の取り方を選ぶ。
+検査対象のテキストを `PATCH` に取り、各パターンを走査する。`RANGE` は指定されたコミット範囲を `git rev-list` の引数の形（例 `origin/main..HEAD`）で表したもの。`PATCH` には各コミットのメタデータ（メッセージ・作者・コミッター）と、マージを含む各コミットのファイルパス・追加行が入る。ヒットの位置は直前の `commit` 行と `+++ b/` 行で特定する。
 
 ```bash
-# 既定: 公開対象の差分（origin/main 以降）
-FILES=$(git diff --name-only --diff-filter=ACMR origin/main..HEAD)
+PATCH=$(mktemp)
+META='commit %H%nAuthor: %an <%ae>%nCommitter: %cn <%ce>%n%n%B'
 
-# コミット/プッシュ直前: staged 済み変更
-FILES=$(git diff --name-only --cached --diff-filter=ACMR)
+# コミット範囲
+git rev-list --count $RANGE
+{ git log --format="$META" $RANGE
+  git log -p --cc -U0 --format='commit %H' $RANGE | grep -vE '^-'
+} > "$PATCH"
 
-# 全体監査: 追跡対象すべて
-FILES=$(git ls-files)
+# staged 済み変更
+git diff --cached -U0 | grep -vE '^-' > "$PATCH"
 ```
 
 ```bash
 # 1. 認証情報・鍵
-echo "$FILES" | xargs -r grep -nEi \
-  '(secret|token|api[_-]?key|password|passwd|credential|bearer|BEGIN (RSA|OPENSSH|EC|PRIVATE) (PRIVATE )?KEY)' 2>/dev/null
+grep -nEi \
+  '(secret|token|api[_-]?key|password|passwd|credential|bearer|BEGIN (RSA|OPENSSH|EC|PRIVATE) (PRIVATE )?KEY)' "$PATCH"
 
-# 2. 個人識別子・実メール
-echo "$FILES" | xargs -r grep -nE \
-  '@[A-Za-z0-9.-]+\.(com|jp|net|org|io|dev|ai)\b' 2>/dev/null \
+# 2. 個人識別子・実メール（作者・コミッターのメールアドレスを含む）
+grep -nE '@[A-Za-z0-9.-]+\.(com|jp|net|org|io|dev|ai)\b' "$PATCH" \
   | grep -vE '(example\.(com|org|net)|user@example|noreply@)'
 
 # 3. ローカル絶対パス
-echo "$FILES" | xargs -r grep -nE '(/Users/|/home/[a-zA-Z]+)' 2>/dev/null \
-  | grep -vE '(/Users/username|/home/vscode)'
+grep -nE '(/Users/|/home/[a-zA-Z]+)' "$PATCH" | grep -vE '(/Users/username|/home/vscode)'
 
 # 4. プライベート / 内部 IP
-echo "$FILES" | xargs -r grep -nE \
-  '\b(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|127\.0\.0\.|0\.0\.0\.0)' 2>/dev/null
+grep -nE '\b(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|127\.0\.0\.|0\.0\.0\.0)' "$PATCH"
 
 # 5. アウトバウンド URL（ユニーク集合を許可リストと照合）
-echo "$FILES" | xargs -r grep -nhoE 'https?://[a-zA-Z0-9./_-]+' 2>/dev/null | sort -u
+grep -hoE 'https?://[a-zA-Z0-9./_-]+' "$PATCH" | sort -u
 
 # 6. dev マーカー
-echo "$FILES" | xargs -r grep -nE '\b(TODO|FIXME|XXX|HACK|TEMP)\b' 2>/dev/null
+grep -nE '\b(TODO|FIXME|XXX|HACK|TEMP)\b' "$PATCH"
 
 # 7. 除外パスが実際に追跡外か確認
 git check-ignore .env .env.local secrets.key config.local.json 2>/dev/null
@@ -73,9 +73,11 @@ git check-ignore .env .env.local secrets.key config.local.json 2>/dev/null
 - 設定・環境定義ファイル（`name` / マウントパス / IDE バックエンド等に作者のローカル既定が残る）
 - ログ出力や transcript を引用したドキュメント（ローカルパスを埋め込みやすい）
 - セキュリティ概念の例示（実値へ流れやすい）
+- コミットの作者・コミッターのメールアドレス（`user.email` が私用アドレスのまま）
 
 ## 検出時の対処
 
 1. 規約のプレースホルダ集合へ置換する
-2. 既にコミット済みの真の秘密は、追跡から消す（`git rm` + 新コミット）だけでは不十分。source 側で当該クレデンシャルをローテーションする
-3. 新たな公開参照（公式ドキュメントのドメイン等）と判明した場合は、プロジェクトの許可リストへ追記し、次回以降の走査で省く
+2. 対象範囲のコミットにある値は、後のコミットで消しても履歴ごと push される。該当コミットの書き換え（`git commit --fixup=<該当コミット>` → `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <該当コミット>^`）を提示し、了承を得てから行う
+3. いずれかのリモートへ push 済みの真の秘密は、履歴の書き換えだけでは不十分。source 側でのクレデンシャルのローテーションをユーザーへ依頼し、自分では行わない
+4. 新たな公開参照（公式ドキュメントのドメイン等）と判明した場合は、プロジェクトの許可リストへ追記し、次回以降の走査で省く

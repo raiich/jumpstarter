@@ -1,38 +1,25 @@
-# Sensitive Information Review
+# 機微情報レビュー
 
-This repository is a **template**: anything committed propagates into every downstream clone, so the bar for "safe to
-ship" is stricter than a typical application repo. Review tracked files (mainly `claude-home/`, `.devcontainer/`, and the
-root `*.md`) before publishing.
+このリポジトリは**テンプレート**で、コミットした内容は下流のすべてのクローンへ広がる。そのため「公開してよい」の基準は一般的なアプリケーションリポジトリより厳しい。公開前に追跡対象ファイル（主に `claude-home/`、`.devcontainer/`、ルートの `*.md`）をレビューする。
 
-The generic scan — categories, grep patterns, triage, and remediation — is the `publish-gate` skill
-(`claude-home/skills/publish-gate/`). This document records only what is specific to publishing **this** template: the
-excluded paths, the pre-vetted allowlist, and where leakage tends to appear here.
+汎用の検査（カテゴリ・grep パターン・トリアージ・是正）は `publish-gate` スキル（`claude-home/skills/publish-gate/`）が担う。このドキュメントには、**この**テンプレートの公開に固有のこと（除外パス、事前確認済みの許可リスト、ここで漏洩が起きやすい場所）だけを記録する。
 
-## Excluded by `.gitignore`
+## `.gitignore` で除外されるもの
 
-No need to inspect: `.env*`, `*.key`, `*.pem`, `CLAUDE.local.md`, the personal egress allowlist (`allowed-domains.local.acl`), `.DS_Store`, `.idea/`, `.vscode/`, `.local/`,
-`.devcontainer/ssh/*` (SSH public keys allowed to log in; only `.gitkeep` is tracked),
-`claude-home/` runtime state (Claude Code auth and history; the ignored paths are listed individually, template assets stay tracked). Confirm coverage with `git check-ignore <path>`.
+検査不要: `.env*`、`*.key`、`*.pem`、`CLAUDE.local.md`、個人用の egress 許可リスト（`allowed-domains.local.acl`）、`.DS_Store`、`.idea/`、`.vscode/`、`.local/`、`.devcontainer/ssh/*`（ログインを許可する SSH 公開鍵。追跡するのは `.gitkeep` だけ）、`claude-home/` の実行時状態（Claude Code の認証情報と履歴。無視するパスは個別に列挙し、テンプレートの資産は追跡したままにする）。カバー範囲は `git check-ignore <path>` で確認する。
 
-## Pre-Vetted Public References
+## 事前確認済みの公開参照
 
-The repository's known-safe references live in `.claude/publish-allowlist.txt`, the project allowlist the
-`publish-gate` checklist and `claude-home/hooks/check-sensitive-info.sh` read; flag only occurrences outside it.
-Allowed beyond that file:
+リポジトリの既知の安全な参照は `.claude/publish-allowlist.txt` にある。これは `publish-gate` のチェックリストと `claude-home/hooks/check-sensitive-info.sh` が読むプロジェクトの許可リストで、指摘するのはこのファイルに載っていない出現だけにする。このファイルのほかに許可するもの:
 
-- Every entry in `.devcontainer/gateway/acl/allowed-domains.acl` — public vendor / registry / docs domains, vetted when
-  added to the egress allowlist
-- The placeholder set in `claude-home/rules/writing-style.instructions.md`
-- The handle `raiich` outside a URL, and user `vscode` — this repository's owner and the devcontainer account, kept
-  out of the file because a bare pattern would also hide a real address containing them
+- `.devcontainer/gateway/acl/allowed-domains.acl` の全エントリ。公開されたベンダー・レジストリ・ドキュメントのドメインで、egress 許可リストに追加した時点で確認済み
+- `claude-home/rules/writing-style.instructions.md` の規定値（プレースホルダー）
+- URL 以外に現れるハンドル `raiich` と、ユーザー `vscode`。それぞれこのリポジトリのオーナーと devcontainer のアカウント。素のパターンだとそれを含む実在のアドレスまで隠してしまうため、ファイルには載せない
 
-## Where Leakage Typically Appears
+## 漏洩が起きやすい場所
 
-- `*.agent.md` / `SKILL.md` examples — security-concept examples may drift into using real values; concrete paths
-  can capture the author's specific machine layout
-- `.devcontainer/devcontainer.json` / `docker-compose.yml` — the compose project `name` and mount paths often
-  carry maintainer defaults
-- Any new `docs/development/*.md` that quotes log output or transcripts — likely to embed local paths
+- `*.agent.md` / `SKILL.md` の例。セキュリティ概念の例が実在の値を使うようにずれやすく、具体的なパスに作者のマシン固有の配置が入り込むことがある
+- `.devcontainer/devcontainer.json` / `docker-compose.yml`。compose プロジェクトの `name` やマウントパスにメンテナーの既定値が入りがち
+- ログ出力やトランスクリプトを引用する新しい `docs/development/*.md`。ローカルパスが埋め込まれやすい
 
-When a scan surfaces a new public reference (e.g., a newly added official docs domain), add it to
-`.claude/publish-allowlist.txt` so future reviews skip it.
+検査で新しい公開参照（新たに追加した公式ドキュメントのドメインなど）が見つかったら、以後のレビューで飛ばせるよう `.claude/publish-allowlist.txt` に追加する。

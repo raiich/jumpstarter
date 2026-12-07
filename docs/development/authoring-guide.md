@@ -1,487 +1,282 @@
-# Authoring Guide for Skills / Agents / Instructions
+# スキル・エージェント・インストラクションの執筆ガイド
 
-Conventions for editing skills, agents, and rule files under `claude-home/`. This guide lives outside the
-mounted assets, so skills cannot link to it. The target environment is Claude Code.
+`claude-home/` 配下のスキル・エージェント・ルールファイルを編集する際の規約。本ガイドはマウントされる資産の外にあるため、スキルからはリンクできない。Claude Code の公式ドキュメントと分野の常識から導けることは書かず、このリポジトリで決めた規約と検証済みの挙動（✅）だけを置く。
 
-## Template Purity
+## テンプレートの純度
 
-`claude-home/` is the body served as `~/.claude` — bind-mounted in the dev container, or symlinked there. The
-authoring test: "Would this make sense in any repo developed with these assets as `~/.claude`?" If no, it doesn't
-belong in `claude-home/` — jumpstarter-specific facts (the maintainer's directory layout, internal mirrors, etc.)
-go to the root `CLAUDE.md`, `docs/development/`, or user-home memory. The test applies inside skills as well:
-`SKILL.md` bodies and `references/` must not assume any jumpstarter-repo-specific structure.
+`claude-home/` は `~/.claude` として提供される本体である — dev container ではバインドマウントされ、それ以外ではシンボリックリンクで置かれる。執筆時の判定は「これらの資産を `~/.claude` として開発するどのリポジトリでも意味が通るか」。通らなければ `claude-home/` に置かない — jumpstarter 固有の事実（メンテナのディレクトリ構成、内部ミラー等）はルートの `CLAUDE.md`、`docs/development/`、ユーザーホームのメモリへ置く。この判定は `SKILL.md` の本文と `references/` にも適用する。
 
-## File Responsibilities
+## スキルのファイル構成
 
-Each skill lives at `claude-home/skills/<name>/` and contains:
+各スキルは `claude-home/skills/<name>/` に置き、`SKILL.md`・`references/*.md`（`*-mode.md` 等の補足を含む）・`README.md` を持つ。`references/` は、複数のスキルが共有する場合か、本文が大きくなりすぎた場合にだけ切り出す。
 
-| File (path under `claude-home/skills/<name>/`) | Write here                                                         | Don't write here                                        |
-|--------------------------------------------|--------------------------------------------------------------------|---------------------------------------------------------|
-| `SKILL.md`                                 | Skill policy, flow, principles, with concrete tool names inline    | Bulky support material (→ `references/`)                |
-| `references/*.md`, `*-mode.md`, etc.       | Supplementary docs split by concern (templates, decision criteria) | The skill's main flow                                   |
-| `README.md`                                | User-facing usage examples (concrete invocation samples OK)        | Internal specifications                                 |
+## frontmatter と起動制御
 
-## Frontmatter and Invocation Control
+`disable-model-invocation: true` はスキルを `/name` に限定する。同時に、入力するユーザーがいない経路すべてからスキルを外す。Claude は他スキルのフローからそのスキルに到達できず、サブエージェントにもプリロードされず、プロンプトとしてそのスキルを指定したスケジュールタスクも実行しない ✅。したがって無人で実行するスキル（自律的なパス、スケジュールされたループ）はこのフィールドを持ってはならず、起動は `description` だけで制御する（[`description` の書き方](#description-の書き方)を参照）。本文の起動条件の節は起動後の挙動を制約するだけで、起動するかどうかは制約しない。こうしたスキルには `disallowed-tools: AskUserQuestion` を組み合わせ、誰も答えないプロンプトで止まるのでなく、記録して停止させる ✅。
 
-`disable-model-invocation: true` restricts a skill to `/name`. It also removes the skill from every path that
-has no user to type it: Claude cannot reach it from another skill's flow, it is not preloaded into subagents,
-and a scheduled task naming it as the prompt does not run it ✅. A skill meant to run unattended (an autonomous
-pass, a scheduled loop) must therefore not carry the field. Invocation stays steered by `description` alone
-(see [Writing `description`](#writing-description)); the body's 起動条件 section constrains what the skill does
-once started, not whether it starts. Pair such a skill with `disallowed-tools: AskUserQuestion` so it records
-and stops rather than blocking on a prompt nobody will answer ✅.
+バックグラウンド化した `context: fork` は編集をセッションのチェックポイント外で適用するため、`/rewind` で取り消せない。呼び出し元がチェックポイントの流れに留まる必要があるときは `background: false` を設定する ✅。
 
-`context: fork` runs the skill body in its own subagent context: the content becomes the prompt and `agent:`
-picks the execution environment. A backgrounded fork applies its edits outside session checkpoints, so
-`/rewind` does not undo them; set `background: false` when the caller must stay in the checkpoint stream ✅.
+`tools` / `allowed-tools` は書かない — devcontainer + auto/edit モードでは絞り込みは不要である。
 
-## Delegating a Phase to a Subagent
+## フェーズのサブエージェントへの委譲
 
-A subagent carries no conversation history and cannot ask the user anything, so a delegation prompt has to
-hand over the whole input: what was decided, which procedure file to follow (by path — the subagent reads the
-file rather than invoking a skill, which also sidesteps `disable-model-invocation`), the boundaries, the
-completion condition, and what to report.
+委譲プロンプトは、決まったこと、従う手順ファイルのパス、境界、完了条件、報告する内容、報告から外すものを渡す。手順はパスで指定する — サブエージェントはスキルを起動せずファイルを読むため、`disable-model-invocation` の影響を受けない。
 
-When the delegating skill is the one named after the work — an orchestrator that gathers requirements,
-delegates, reviews, and gates — point the prompt at a worker `references/procedure.md`, not at the
-orchestrator's own `SKILL.md`. The self-reference would hand the subagent the review and gate phases it must
-not run. That procedure file is the one supplementary file that cannot inherit terminology from `SKILL.md`:
-the subagent reads only it.
+委譲するスキルがその作業の名を冠した進行役（要件を集め、委譲し、レビューし、ゲートを通す）である場合、プロンプトは進行役自身の `SKILL.md` でなく、作業者向けの `references/procedure.md` を指す。自己参照すると、サブエージェントが実行してはならないレビュー・ゲートのフェーズまで渡してしまう。この手順ファイルと、そこが挙げる補足ファイルは、`SKILL.md` から用語を継承できない。サブエージェントは `SKILL.md` を読まない。
 
-Naming what to leave *out* of the report is the lever that keeps the parent's context small — without it the
-subagent returns its whole working narrative.
+作業者が条件付きで読む補足ファイルは、この手順ファイルに条件とともに列挙する（例: `リソースを確保・受け取る API を起こす: [resource-ownership.md](resource-ownership.md)`）。作業者向けの補足ファイルは、進行役向けのファイル（`delegation.md`・`human-gate.md` 等）へリンクしない。
 
-## Scheduling an Unattended Run
+## 無人実行のスケジューリング
 
-Cloud routines execute against a fresh clone and cannot read the local machine ✅, so a pass that reads
-`~/.claude/repos/` or the working tree has to start from a local scheduler. `/loop` and the session cron tools
-keep their jobs in the session, and a recurring one expires seven days after creation ✅, so they need the
-session open; a desktop scheduled task or a system cron calling `claude -p` does not. `-p` starts in `default`
-permission mode (spelled `manual` as an alias), which prompts ✅, so an unattended pass must pass
-`--permission-mode` explicitly or it stalls on the first prompt.
+- クラウドのルーティンは新しいクローンに対して実行され、ローカルマシンを読めない ✅。`~/.claude/repos/` や作業ツリーを読むパスはローカルのスケジューラから起動する
+- `/loop` とセッションの cron ツールはジョブをセッション内に保持し、繰り返しジョブは作成から 7 日で失効する ✅。セッションを開いたままにする必要があり、デスクトップのスケジュールタスクや `claude -p` を呼ぶシステムの cron は不要である
+- `-p` は `default` パーミッションモード（別名 `manual`）で起動し、確認を求める ✅。無人のパスは `--permission-mode` を明示的に渡す
 
 ## `references/*.md`
 
-`references/` holds **on-demand support material** that a skill loads when a phase needs it. The aim is to stabilize
-agent behavior against missed perspectives (e.g., testing depth, error handling, public-API stability, observability)
-and against training-data tendencies (e.g., over-confident assertions, scope creep, self-checking tests with the
-implementation).
-
-### File-type taxonomy
-
-A `references/` file falls into one of three types. Mixing types in one file makes it hard for an agent to know
-*how* to apply the content. Keep the type uniform within a file; if a file drifts to two types, split it.
-
-| Type                | Body shape                                                       | Example                                                                                                                  |
-|---------------------|------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
-| Perspective         | List of "what to consider" / "what to check" — no ordering       | `sketch-feature/references/missable-checklist.md`                                                                       |
-| Decision criteria   | Trade-offs and selection guidance for choosing among alternatives | `sketch-feature/references/verification-strategy.md`                                                                    |
-| Procedure / process | Ordered steps to follow when a specific condition triggers       | `sketch-feature/references/derive-perspectives.md`, `root-cause-analysis.md`                                            |
-
-Perspective and procedure are both common. A large perspective *catalog* — mostly items the agent already produces
-unprompted — is better expressed as a derivation procedure (how to enumerate what matters for the code at hand) plus a
-compact perspective file holding only the easily-missed long tail; `sketch-feature/references/derive-perspectives.md` +
-`missable-checklist.md` is the canonical split. Decision criteria and procedures otherwise appear when an entry-point in
-`SKILL.md` needs a self-contained block that would bloat the body. If you find yourself writing perspective +
-procedure + templates in one file, split by type.
-
-### File layout
-
-Every file begins with a single header block so an agent arriving via concept search can triage without reading the
-body:
-
-1. **Opening line — purpose and trigger.** One sentence stating what the file covers and the phase / task that loads
-   it. Combining the two ("テストケース設計・テストコード作成・テストレビュー共通の観点集") is the common shape;
-   purpose alone is fine when the trigger is implied by the topic
-2. **Related-files block (when part of a cluster).** Files sharing a skill's `references/` directory usually overlap
-   in subject. Right after the opening line, add 1–2 lines naming sibling files and the explicit boundary so an
-   agent landing here doesn't re-derive what neighbors already cover. Two pieces compose this block:
-   - Redirect to siblings: `観点の導出は [derive-perspectives.md](derive-perspectives.md)、エージェント特有の落とし穴は [agent-pitfalls.md](agent-pitfalls.md) を併用します。`
-   - Explicit scope exclusion: `本ファイルはテスト設計・実装レビュー時の具体的観点に絞ります。`
-
-   Single-file references (no siblings) skip this block.
-3. **Minimum set (when the body exceeds ~80 lines).** Open with 1 sentence framing what's mandatory regardless of
-   task (e.g., `対象タスクに関わらず、まず以下を確認します。網羅は <条件> に該当する場合のみ行います。`). Follow with
-   3–5 bullets in the form `**ラベル**: 一行説明（→ 「節名」節）`. Sections in the body that apply only on specific
-   triggers (e.g., 非機能テスト, 言語別チェック) are marked *conditional* so an agent skips them by default. See
-   `sketch-feature/references/testing.md` as a canonical example
-4. **Body.** Sections grouped by sub-topic, headed by search-friendly vocabulary
-
-### Maintenance policy
-
-- **No frontmatter.** Loaded on demand via file-path link; no `applyTo` / `description` is needed
-- **No section numbers.** Numbering breaks every time a section is added, removed, or reordered. Use heading text and
-  in-file anchors for cross-references. Exception: procedure-type files may number the ordered steps themselves
-  (e.g., `## 1. 直接原因の特定`) since the step order is intrinsic to the content
-- **Granularity.** Keep each entry to a single perspective. Perspective files default to prose, bullets, or lookup
-  tables. Inline code snippets stay rare and minimal; long procedures or worked examples belong in their own file
-- **Size guidance.** Aim for ≤ 150 lines per file — beyond that an agent either full-reads (cost) or falls back
-  to the minimum-set block. Files over 200 lines are split candidates, except a large perspective catalog, which
-  is re-expressed per the taxonomy note above rather than split
-- **Handling duplication.** When similar perspectives appear across files, keep the shared method in the derivation
-  procedure (e.g., `derive-perspectives.md`) and restrict perspective files to the easily-missed long tail
-- **Naming.** kebab-case. Within a skill's `references/`, bare topic words (`security.md`, `testing.md`) suffice —
-  the skill name already groups them, so the topic-prefix convention used under `claude-home/references/` is unnecessary
-- **Adding.** Check that the new heading is not semantically duplicating an existing one and that several proposed items
-  cannot be consolidated into one perspective
-- **Removing.** Search for cross-references from other files before deleting
-- **Searchability.** File names and headings use search-friendly vocabulary so an agent can jump to the relevant chapter
-  directly
-
-Place files under the skill that most naturally consults them. Cross-skill reference is allowed (relative path); when
-the same perspective is needed from multiple skills, keep it in one location and link.
-
-## Rule Files (`claude-home/rules/`)
-
-Files under `claude-home/rules/*.instructions.md` are always loaded into every conversation via the global instruction
-mechanism. Unlike `references/*.md`, each rule carries `applyTo: "**"` (plus a short `description`) frontmatter;
-Claude ignores `applyTo` and loads the rule globally regardless. Skill content references rules by concept
-(e.g., "セルフレビュー", "記法・文体"), never by file path — see
-[Link rules (skill isolation)](#link-rules-skill-isolation).
-
-### Terse is necessary but not sufficient — make rules verifiable
-
-An always-loaded rule earns its cost only if an agent can hold output against it. A vague directive ("be
-concise", "stay consistent") can't be confirmed or refuted. Write rules a reviewer can check a span against and
-call pass/fail:
-
-- **Pair policy with signature.** Each concern carries both *how to write* (方針) and *how to verify and fix a
-  deviation* (検証と修正: a scannable check paired with its fix), co-located so the verifiable form is tightened
-  in one place. `writing-style.instructions.md` is the canonical example. The two headings are slots, not
-  formatting: an addition without a checkable form leaves one visibly empty, and the policy line is what lets a
-  reader generalize past the listed signatures — so a compression pass must not fold them into a single list.
-- **Keep the gate.** A `## セルフチェック` section carries the loop (応答送信前に確認する。いずれかが「未」なら修正して
-  再確認する) plus only the checks that add a detection method or a fallback action beyond the policy above.
-  Folding it into a `送信前:` bullet drops the loop and hides the gate among policy items.
-- **Signature, not adjective.** A checkable rule names something to scan for — a phrase, structure, or marker
-  (`なぜなら`, `〜しますか`, a 3-column table) — not an end-state quality word.
-- **State the procedure, not the symptom.** For a check that needs judgment, name *how to detect* — what to
-  inspect, what to compare against (the user's input, the requirements, the placeholder set), and how to decide —
-  not the policy restated in the negative. "avoid X → if X, remove" carries no method and lets violations through;
-  "compare the output against the user's input; delete wording that leaked in" is checkable.
-- **Route the residual to an independent pass.** Qualities no signature catches (overall brevity, fit with
-  surrounding prose) stay in the policy rule and go to a reviewer other than the generation that wrote the text
-  (separate agent / session; see `sketch-feature/references/verification-strategy.md`). Don't force them into a
-  brittle pattern or pretend they are mechanical.
-- **State the scope.** A signature passes against a concrete span; file- or PR-level qualities are the residual,
-  not a per-span check. Say which a rule targets so "this span passes" ≠ "the whole reads fine".
-- **Offload a finite signature to a hook.** A fixed string set or small regex (flagged-word lists) moves to a
-  `PostToolUse` (Write|Edit) hook over a `claude-home/references/` word list, leaving only the semantic residual (is
-  the rewrite natural?) in self-review. Pattern: `claude-home/hooks/check-wording.sh` + `references/writing-word-check.md`.
-  Gotchas: the hook runs after the write, so it is advisory (`exit 2` feeds the message back, not a block); a
-  missing list reports rather than passing silently; a file that must quote the flagged words as examples (the
-  word list, the style rule) is opted out by path inside the hook, so the rule files carry no in-file marker.
+`references/` は、フェーズで必要になったときにスキルが読み込む**オンデマンドの補助資料**を置く。狙いは、観点の見落としと学習データ由来の傾向（過剰に断定的な主張、スコープの肥大化、実装に合わせて自己確認するテスト等）に対してエージェントの挙動を安定させることである。
 
-## References under `claude-home/references/`
+### ファイル種別の分類
 
-On-demand reference material shared across rules and skills (vocabulary tables, severity classifications, writing
-examples, terminology guides). Not loaded into context unconditionally — read when a rule or another root reference
-links to it, or when an agent concept-matches the topic from inside a skill.
+`references/` のファイルは次の 3 種別のいずれかに属し、1 ファイル内では種別を揃える。2 種別にまたがり始めたら分割する。
 
-Three placement locations:
+- **観点**: 「何を考慮するか」「何を確認するか」の順序なしリスト（例: `sketch-feature/references/missable-checklist.md`）
+- **判断基準**: 代替案から選ぶためのトレードオフと選定の指針（例: `sketch-feature/references/verification-strategy.md`）
+- **手順・プロセス**: 特定の条件で発動したときに従う順序付きのステップ（例: `sketch-feature/references/derive-perspectives.md`、`root-cause-analysis.md`）
 
-- `claude-home/rules/*.instructions.md`
-  Must influence every response (style, review, no-sycophancy). Always loaded into context.
-- `claude-home/skills/<name>/references/*.md`
-  Only meaningful inside the owning skill (perspective checklists, mode-specific templates).
-- `claude-home/references/*.md`
-  Shared across rules/skills, or vocabulary / lookups needed only in specific authoring spots.
+大きな観点の*カタログ* — 大半がエージェントが言われなくても出す項目 — は、導出手順（目の前のコードで重要なものを列挙する方法）と、見落としやすいロングテールだけを持つ小さな観点ファイルの組で表す。`derive-perspectives.md` と `missable-checklist.md` がこの分割の基準例である。それ以外で判断基準や手順のファイルを作るのは、`SKILL.md` の入口が本文を肥大化させる自己完結したブロックを必要とするときである。
 
-### Link rules (skill isolation)
+ロングテールの項目の採否は、その欠陥を仕込んだサンプルを参照なしのサブエージェントにレビューさせて決める。挙げた項目は載せず、挙げなかった項目だけを載せる。欠陥の種類からは決めない — 参照なしのレビューは、仕込んだインジェクション・SSRF・XXE・暗号の誤用・メモリ安全性の違反に加えて、冪等性キー・タイムアウト・ゼロ値の fail-open も挙げ、CSRF・Unicode 正規化・待たれない goroutine は挙げなかった ✅。
 
-Skill assets stay decoupled from rules and root references so a skill can be copied or extracted from the template
-without dragging in cross-cutting paths. Rules and root references form their own link graph.
+### ファイル構成
 
-#### ❌ Forbidden — skill isolation
+すべてのファイルは単一のヘッダーブロックで始め、概念検索でたどり着いたエージェントが本文を読まずに要否を判断できるようにする。
 
-- `claude-home/skills/<name>/**/*` → `claude-home/rules/*`
-- `claude-home/skills/<name>/**/*` → `claude-home/references/*`
+1. **冒頭行 — 目的と発動契機。** ファイルが扱う内容と、それを読み込むフェーズ・タスクを 1 文で述べる（例: 「テストケース設計・テストコード作成・テストレビュー共通の観点集」）。発動契機がトピックから明らかなら目的だけでよい
+2. **スコープ行（主題が隣り合う兄弟ファイルがある場合）。** 冒頭行の直後に 1〜2 文で、本ファイルが扱う範囲と、隣り合う主題を扱うファイルを置く（例: `本ファイルは同期手段の選択だけを扱う。リソースの所有者と解放の書き方は [resource-ownership.md](resource-ownership.md) が扱う。`）。兄弟ファイルを「併用する」と書かない。読み手はそれを読み込みの指示として扱い、リンクを辿って配下のファイルをまとめて読む。1 関数のスタブを起こす試行が 13 ファイルを読みに行き、まとめて読んだ出力が途中で切れた ✅
+3. **最小セット（本文が約 80 行を超える場合）。** タスクに関わらず必須のものを 1 文で示して始める（例: `対象タスクに関わらず、まず以下を確認します。網羅は <条件> に該当する場合のみ行います。`）。続けて `**ラベル**: 一行説明（→ 「節名」節）` の形の箇条書きを 3〜5 個置く。特定の契機でのみ適用する節は*条件付き*と明記する。基準例は `sketch-feature/references/verification-strategy.md`
+4. **本文。** サブトピックごとの節。ファイル名と見出しは、概念検索で直接たどり着ける語彙で書く
 
-Use concept-name references instead (see below).
+### 保守方針
 
-#### ❌ Avoid — target already in context
+- **frontmatter を持たない。** ファイルパスのリンク経由で読み込むため、`applyTo` / `description` は不要
+- **節番号を付けない。** 例外: 手順型のファイルは順序付きのステップ自体に番号を付けてよい（例: `## 1. 直接原因の特定`）
+- **コードスニペット。** 観点ファイルは散文・箇条書き・参照表を既定とし、長い手順や実例は独立したファイルに置く。コードの形（所有権、並行性）に関する判断基準ファイルは、形そのものが基準である場合、約 30 行までのスニペットを持ってよい。エージェントはスニペットをそのまま写すため、読んだだけでは正しさが自明でないもの（エラー・キャンセル・停止・panic の経路）は、取り込む前に scratchpad 配下の使い捨てモジュールでビルド・実行する — 並行コードはレースディテクタ付きで。モジュールはコミットしない。各スニペットの末尾には、扱わない経路を挙げる 1 行を置く。実行したことはツリーからは証明できないため、対応するレビュー行は grep でなくレビュアーへの問いかけとする
+- **サイズの目安。** 1 ファイル 150 行以下を目指し、200 行を超えるファイルは分割候補とする。ただし大きな観点カタログは分割せず、上の観点カタログの表し方に従って表し直す
+- **置き場所。** 最も自然に参照するスキルの配下に置き、他のスキルからは相対パスでリンクする
+- **命名。** スキルの `references/` 内ではトピック語そのもの（`security.md`、`testing.md`）で足り、`claude-home/references/` で使うトピック接頭辞は付けない
 
-The target is already loaded into context, so a file-path link adds noise without adding signal.
+## ルールファイル (`claude-home/rules/`)
 
-- `claude-home/references/*` → `claude-home/rules/*`
+`claude-home/rules/*.instructions.md` は常に読み込まれる。各ルールは `applyTo: "**"`（と短い `description`）の frontmatter を持つが、Claude は `applyTo` を無視し、ルールを常にグローバルに読み込む。スキルの内容はルールをファイルパスでなく概念で参照する — [リンク規則 (スキルの分離)](#リンク規則-スキルの分離)を参照。
 
-#### ✅ OK
+### ルールを検証可能にする
 
-- `claude-home/rules/*` → `claude-home/rules/*`
-  Both targets are always-loaded, but the link helps maintainers see the relationship and keeps the resolution explicit for the agent. The token cost is small.
-- `claude-home/rules/*` → `claude-home/references/*`
-  Rule pulls in shared vocabulary or lookup.
-- `claude-home/references/*` → `claude-home/references/*`
-  Root references can cross-link freely.
-- `claude-home/skills/<a>/**/*` → `claude-home/skills/<b>/references/*`
-  Perspective sharing across skills (see cross-references section below).
+レビュアーが出力の範囲（段落・節・ファイル）をルールに照らし、合否を判定できる形で書く。
 
-When a skill needs the content of a rule or root reference, reference it by **concept name** (the heading or topic
-phrase, e.g., "レビュー深刻度基準", "語彙のトーン", "「技術」とツール/サービスの区別")
-and leave path resolution to the agent. The vocabulary itself (e.g., `Critical / Major / Minor / Info`) may be
-inlined at the point of use when the reader needs only the labels rather than the full reference.
+- **方針とシグネチャを組にする。** 各関心ごとに、*書き方*（方針）と*検証と修正*（走査できるチェックとその修正の組）の両方を持たせ、同じ場所に置く。基準例は `writing-style.instructions.md`。2 つの見出しは書式でなく枠である。検証可能な形を持たない追加は一方の枠が目に見えて空になり、方針の行があるから読み手は挙げられたシグネチャを超えて一般化できる — 圧縮の際にこれらを 1 つのリストへ畳まない
+- **ゲートを残す。** `## セルフチェック` の節は、ループ（応答送信前に確認する。いずれかが「未」なら修正して再確認する）と、上の方針を超える検出方法または代替の行動を加えるチェックだけを持つ。`送信前:` の箇条書きへ畳むとループが落ち、ゲートが方針の項目に埋もれる
+- **形容詞でなくシグネチャ。** 走査する対象 — 語句・構造・マーカー（`なぜなら`、`〜しますか`、3 列の表） — を挙げ、最終状態の質を表す語を挙げない
+- **症状でなく手順を書く。** 判断が要るチェックでは、何を調べ、何と比べ（ユーザーの入力、要件、プレースホルダーの集合）、どう判定するかを挙げる。「X を避ける → X があれば削る」は方法を持たない。「出力をユーザーの入力と比べ、紛れ込んだ文言を削る」はチェック可能である
+- **残りは独立したパスへ回す。** どのシグネチャにも掛からない質（全体の簡潔さ、周囲の文章との調和）は方針に残し、書いた生成以外のレビュアー（別のエージェント・セッション。`sketch-feature/references/verification-strategy.md` を参照）に回す
+- **スコープを明記する。** ルールが範囲ごとのチェックか、ファイル・PR 単位の質かを明記する。「この範囲は合格」≠「全体として問題なく読める」
+- **規模によらず走る手順に適用対象を書く。** 書き出し・一覧の提示・別エージェントの起動を求めるチェックは、対象とする成果物の種類を明記する。明記しないと、1 行のコミットメッセージにも同じ手順が走る
+- **応答と成果物で分ける。** 残ることで初めて効くチェック（陳腐化、記述先、記法、語彙）は成果物にだけ適用し、応答には小さな共通セットを適用する。両者は 1 つのルールにまとめ、応答に適用する節を先に置く
+- **有限のシグネチャはフックへ移す。** 固定の文字列集合や小さな正規表現（要注意語のリスト）は、`claude-home/references/` の語リストを対象とする `PostToolUse` (Write|Edit) フックへ移し、意味的な残り（言い換えが自然か）だけをセルフレビューに残す。パターン: `claude-home/hooks/check-wording.sh` + `references/writing-word-check.md`。注意点:
+  - フックは書き込みの後に実行されるため助言にとどまる（`exit 2` はメッセージを返すだけでブロックしない）
+  - 走査するのはその呼び出しが書いた文字列（Edit の `new_string`、Write の `content`）だけにする。ファイル全体を走査すると、既にある語が編集箇所によらず毎回報告される ✅。ファイルの状態を見るフック（未追跡の docs ファイル等）は、同じ対象への報告を 1 セッションにつき 1 回にする
+  - リストが無い場合は黙って通さず報告する
+  - 要注意語を例として引用する必要があるファイル（語リスト、文体ルール）はフック内でパスにより除外し、ルールファイルはファイル内マーカーを持たない
+  - Bash 経由（`sed`、Python スクリプト）で適用した編集ではフックが発動しない。その場合は後から手で実行する（`file_path` だけの入力はファイル全体を走査する）: `printf '{"tool_input":{"file_path":"<abs path>"}}' | claude-home/hooks/check-wording.sh`
 
-Do **not** introduce repo-external lookup mechanisms (the agent's `memory/` directory, `agent-memory-local/`, etc.)
-to compensate for the missing path. Only the tracked tree is the template; the runtime state beside it is per-user,
-unreviewed, and absent on a fresh clone, so assets must stand on the tracked tree alone.
+## `claude-home/references/` 配下のリファレンス
 
-### Authoring conventions
+ルールとスキルで共有するオンデマンドの参照資料（語彙表、深刻度の分類、文章例、用語ガイド）。無条件にはコンテキストへ読み込まれず、ルールや別のルート reference がリンクしたとき、またはスキル内のエージェントがトピックに概念で一致したときに読まれる。置き場所は 3 つある。
 
-Directory-local conventions (no index file, one topic per file, no frontmatter, opening trigger line, no principle
-restatement, naming) live in `claude-home/references/CLAUDE.md`, which loads when editing there.
+- `claude-home/rules/*.instructions.md`: すべての応答に影響する必要があるもの（文体、レビュー、迎合しない）
+- `claude-home/skills/<name>/references/*.md`: 所有するスキルの中でだけ意味を持つもの（観点チェックリスト、モード別テンプレート）
+- `claude-home/references/*.md`: ルール・スキル間で共有するもの、または特定の執筆箇所でだけ要る語彙・参照表
 
-## `SKILL.md` Body
 
-- Write concrete Claude Code means (tool names such as `AskUserQuestion`, subagent types such as `Explore`) directly
-  in the body at the point of use — a means stated only once away from its step is easy to skip past
-- **Within the same file**, link the same concept only once (at first occurrence or in an upfront definition). Repeating
-  the link in every cell of a table or in successive bullets is noise. A closing index section (e.g., 参照する観点)
-  may re-link files already linked inline — it serves lookup, not first contact
-- **Supplementary files** in the same skill (`*-mode.md`, `references/*.md`, etc.) inherit terminology from `SKILL.md`.
-  Don't restate concrete means for concepts already defined there unless the supplementary file introduces a new term
-- **Overview vs procedure**: the top paragraph (before any `##` heading) states *what the skill is* — purpose, scope,
-  output artifacts. Do not embed procedural detail (the order of steps, where user confirmation occurs, how phases
-  interact) in the overview — that belongs in the 手順 sections. Procedure stated in both places duplicates content
-  and makes the overview hard to skim. The overview should answer "what is this skill," not "how does it run"
+### リンク規則 (スキルの分離)
 
-## Approval Gates in Skill Flows
+スキルの資産はルールとルート reference から切り離し、横断的なパスを引きずらずにスキルをテンプレートからコピー・抽出できるようにする。
 
-A confirmation point in a flow (承認ゲート) costs the user a round-trip — roughly the same as one correction issued
-after seeing the result. Default to **fix-afterward**: produce the deliverable, report what was assumed, and let the
-user correct it in one pass. Add a gate only when:
+- ❌ 禁止: `claude-home/skills/<name>/**/*` → `claude-home/rules/*` または `claude-home/references/*`。代わりに概念名で参照する
+- ❌ 避ける: `claude-home/references/*` → `claude-home/rules/*`（参照先はすでにコンテキストにある）
+- ✅ 可:
+  - `claude-home/rules/*` → `claude-home/rules/*`（どちらも常に読み込まれるが、関係と解決先を明示でき、トークンコストは小さい）
+  - `claude-home/rules/*` → `claude-home/references/*`
+  - `claude-home/references/*` → `claude-home/references/*`
+  - `claude-home/skills/<a>/**/*` → `claude-home/skills/<b>/references/*`（[スキル間の参照](#スキル間の参照)を参照）
 
-- A wrong guess propagates into many correction rounds (e.g., an unverified premise the whole result rests on), or
-- The action is destructive or irreversible.
+スキルがルールやルート reference の内容を必要とするときは、**概念名**（見出しやトピックの語句。例: 「レビュー深刻度基準」「語彙のトーン」「「技術」とツール/サービスの区別」）で参照し、パスの解決はエージェントに任せる。読み手がラベルだけを必要とする場合は、語彙そのもの（例: `Critical / Major / Minor / Info`）を使用箇所にインラインで書いてよい。
 
-The design skills therefore gate only on `❓` assumptions and just before irreversible operations, then run to
-completion. Weigh any new gate against fix-afterward by this test. A skill that ships downstream restates this guard
-in its own body.
+パスが無いことを補うために、リポジトリ外の参照の仕組み（エージェントの `memory/` ディレクトリ、`agent-memory-local/` 等）を持ち込まない。資産は追跡されたツリーだけで成り立たせる。
 
-The test decides whether a gate exists, not whether it fires: once placed, a gate stops on every pass, including one
-where nothing needs judging. Where the gate doubles as a skill boundary (below), that stop is also what hands the next
-segment its starting point.
+### 執筆規約
 
-### Gates as skill boundaries
+ディレクトリ固有の規約は `claude-home/references/CLAUDE.md` にあり、そこを編集するときに読み込まれる。
 
-A gate that always stops is also where the user's session tends to end — they read the presentation, decide,
-and often clear the context before answering. A flow carrying more than one such gate therefore splits into
-one skill per gate-to-gate segment. Each segment locates itself from the artifacts the previous one left
-behind (stubs, unimplemented markers, test results, commits) instead of conversation history, so give it a
-再開 section naming those artifacts. The segment ends by presenting and pointing at the next skill; it does
-not invoke it.
+## `SKILL.md` の本文
 
-## Skill `README.md` Body
+- Claude Code の具体的な手段（`AskUserQuestion` などのツール名、`Explore` などのサブエージェント種別）は、使う箇所の本文に直接書く — ステップから離れた場所で一度だけ述べた手段は読み飛ばされやすい
+- **同一ファイル内**では、同じ概念へのリンクは初出または冒頭の定義で一度だけにする。末尾の索引の節（例: 参照する観点）は、本文中でリンク済みのファイルを再びリンクしてよい
+- 同じスキルの補足ファイル（`*-mode.md`、`references/*.md` 等）は `SKILL.md` から用語を継承する（委譲先の作業者が読むファイルを除く。[フェーズのサブエージェントへの委譲](#フェーズのサブエージェントへの委譲)）。補足ファイルが新しい用語を導入する場合を除き、定義済みの概念について具体的な手段を再掲しない
+- **概要と手順**: 冒頭の段落（最初の `##` 見出しより前）は目的・スコープ・出力する成果物だけを述べ、ステップの順序やユーザー確認の位置は手順の節に置く
+- **出力テンプレートの枠**: 出力形式の枠が固定の値の集合から 1 つを取る場合、データなし・該当なしを含むすべての値を本文で定義し、2 つの値を同時に取る項目の書き方も示す。そうしないと新しい実行がそれぞれ独自のラベルを作る。あるスキルを 3 回試行したところ、「判断できない」に 4 種類の異なるラベルが出た ✅
+- **途中の書き出し**: 作業材料を書き出す・列挙するようモデルに指示するステップは、その行き先を示す — 出力の枠か、応答に含めない作業材料か。枠を示さないと、新しい実行はそれを内部に留め、応答には結論だけが載る ✅
+- **カタログの全項目にかかるルール**: カタログ（観点、カテゴリ）の全項目に適用するルールは、フローか共通の節に置く。1 つの項目の中に書くと、新しい実行は類推で他の項目に広げ、1 つの出力の中で同種のケースを異なって扱う ✅
+- **件数の下限**: 評価・分析の指示に件数の下限（「最低 N 個」「N つ以上」）を置かない。下限は根拠の弱い項目で埋められる。失敗パターンに「5 つ以上」の下限を持つエージェント定義は同じ対象に 6 件を返し、下限を外した版は 3 件を返して、実在の不具合は両者で一致した ✅。下限を持ってよいのは、量そのものが手法である発散の指示だけである
+- **判定条件の閾値**: エージェントが数えられない量（トークン数、語の重複率）を判定条件にしない。条件は、出力を読んで決められる形で書く
 
-`README.md` ships with `claude-home/` and is user-facing — it shows what the skill is and a concrete invocation sample.
-Follow this shape:
+## スキルフローの承認ゲート
 
-- `# <Display Name>` (one-line title)
-- An overview paragraph immediately after the title — one or two short sentences describing what the skill is, ending
-  in a noun that names the skill (in JA: `...スキル`). The overview lives here and only here
-- `## 実行例` containing a fenced block with `❯ /<name> <example argument>`, an `● <agent intro line>`, and an indented
-  output sample. Put no prose between the heading and the fenced block
-- For multi-mode skills, split the section into `### <mode name>` subsections, each holding its own fenced block
+フロー内の確認ポイント（承認ゲート）は既定で置かない。成果物を作り、何を仮定したかを報告し、ユーザーに一度で修正してもらう（**事後修正**）。ゲート 1 回は事後修正 1 回とほぼ同じ往復コストなので、足すのは次の場合だけである。
 
-Keep examples concrete but generic — template purity applies, so don't encode jumpstarter-specific scenarios.
+- 誤った推測が何度もの修正に波及する場合（例: 結果全体が依拠する未検証の前提）
+- 操作が破壊的または不可逆な場合
 
-## YAML Frontmatter
+そのため設計系のスキルは、ユーザーにしか解決できない `❓` の仮定（意図、好み）と、不可逆な操作の直前でだけゲートを置き、あとは完了まで進む。下流へ配布するスキルは、このガードを自身の本文で再掲する。
 
-- Do not write `tools` / `allowed-tools` — narrowing is unneeded under devcontainer + auto/edit mode
-- `description` is the auto-invocation matcher — see [Writing `description`](#writing-description)
-- `name` is required on skills and must match the directory name
+この判定はゲートを置くかどうかを決めるものであり、発動するかどうかを決めるものではない。一度置いたゲートは、判断すべきことが何もないパスも含めて毎回止まる。
 
-## Where to Put What
+### ヒアリングステップ
 
-Decide based on which phase you want to affect.
+フロー冒頭の入力収集ステップは、依頼とコードベースから入力を推定し、理解（`✅` / `⚠️` / `❓`）として提示する。すべての項目が確定しているか、単一の妥当な推定に絞れるなら進み、候補が 1 つに絞れない `❓` の項目がある場合だけユーザーの了承を待って止まる（`fix-well/references/ask-the-user.md`、「理解の提示」）。ステップは「推定して提示し、❓ があれば了承を得てから進める」と書き、「`AskUserQuestion` で確定する」とは書かない。この停止はセッション内のものであり、下記のスキル境界には数えない。スキルの外では、ルールは質問のために止まらず、推測に `❓` を付けて進む。
 
-- **Invocation decision** (before the skill starts): only the frontmatter `description` is read — trigger
-  conditions belong there
-- **Post-invocation behavior**: write directly in the `SKILL.md` body
-- **`references/`**: only read when the body explicitly references them; has no effect on invocation. Split off only
-  when multiple skills share the reference or the body has grown too large
+### スキル境界としてのゲート
 
-## Writing `description`
+常に止まるゲートは、ユーザーが答える前にコンテキストをクリアしやすい場所でもある。そうしたゲートを複数持つフローは、ゲート間の区間ごとに 1 スキルへ分割する。各区間は会話履歴でなく、前の区間が残した成果物（スタブ、未実装マーカー、テスト結果、コミット）から現在地を判定し、それらの成果物を挙げる再開の節を持つ。区間は提示と次のスキルの案内で終わり、次のスキルを起動はしない。
 
-`description` is the **auto-invocation matcher** — it sits in the system prompt and is read on every user turn. Every
-line is permanent context overhead, so treat it like a description gate: each line must help decide whether the skill
-fires.
+## スキルの `README.md` の本文
 
-### Step 1: decide auto-invocation vs explicit-only
+`README.md` はユーザー向けの使用例だけを持ち、内部仕様を書かない。次の形に従う。
 
-Before writing the description, decide whether auto-invocation is needed at all:
+- `# <Display Name>`（1 行のタイトル）
+- タイトル直後の概要段落 — スキルが何かを述べる短い 1〜2 文で、スキルを名指す名詞で終える（日本語では `...スキル`）。概要はここにだけ置く
+- `## 実行例` に、`❯ /<name> <example argument>`、`● <agent intro line>`、インデントした出力例を含むフェンスブロックを置く。見出しとフェンスブロックの間に文章を置かない
+- 複数モードを持つスキルは、節を `### <mode name>` の小節に分け、それぞれに独自のフェンスブロックを置く
 
-- **Auto-invocation**: the user may invoke without typing `/<name>`. The skill must match natural-language prompts (
-  e.g., "rename X" → `fix-well`).
-- **Explicit-only**: the skill is heavyweight, costly, or only useful with specific arguments / commands (e.g., a
-  multi-agent thinker, a URL-driven importer). Set `disable-model-invocation: true` and write a single short sentence —
-  the user types `/<name>` to invoke.
+例には[テンプレートの純度](#テンプレートの純度)が適用され、jumpstarter 固有のシナリオを書き込まない。
 
-- **Unattended-reachable**: the skill has to start with nobody typing anything (a scheduled task, a `claude -p`
-  run), so it cannot carry `disable-model-invocation`. Write the description as for explicit-only, naming the
-  artifact it consumes rather than a task shape, so ordinary prompts do not match it.
+## `description` の書き方
 
-Auto-invocation is opt-in. If natural-language matching brings little value, prefer explicit-only to avoid false
-positives and description bloat.
+`description` は毎ターン読まれる自動起動のマッチャーであり、各行はスキルが発動するかどうかの判断に寄与しなければならない。
 
-**Caveat — inter-skill calls**: `disable-model-invocation: true` also removes the skill from the Skill tool (see
-[Frontmatter and invocation control](#frontmatter-and-invocation-control)), so a skill meant to be invoked from
-another skill's body must not set it. To still suppress auto-fire, either leave the field unset and keep the
-description to one short sentence, or have the caller link to the callee's `SKILL.md` by file path (e.g.,
-`[callee-skill](../callee-skill/SKILL.md) を読んで...`) — the caller's Claude reads and follows the file regardless
-of `disable-model-invocation`.
+### ステップ 1: 起動の種類を決める
 
-### Step 2: write the description
+- **自動起動**: ユーザーが `/<name>` を入力せずに起動しうる。スキルは自然言語のプロンプトに一致しなければならない（例: 「X をリネームして」→ `fix-well`）
+- **明示呼び出し専用**: スキルが重い、コストが高い、または特定の引数・コマンドでのみ役立つ（例: マルチエージェントの思考ツール、URL 起点のインポーター）。`disable-model-invocation: true` を設定し、`/<name>` を入力するユーザーにとって何をするかを述べる短い 1 文を書く
+- **無人で到達可能**: スケジュールタスク・`claude -p` の実行から開始する必要があり、`disable-model-invocation` を持てない。description は明示呼び出し専用と同様に書き、タスクの形でなく消費する成果物を挙げて、通常のプロンプトに一致しないようにする
 
-For an auto-invocable skill, include:
+自動起動はオプトインである。自然言語でのマッチングの価値が小さければ明示呼び出し専用を選ぶ。
 
-- **Purpose** (required): what the skill achieves, in one short clause
-- **Trigger conditions** (required): which prompts / situations should activate it, with concrete keyword examples
-- **Non-trigger conditions** (recommended when ambiguity exists): tempting but should not activate. Add this when
-  trigger keywords overlap with another skill or with a "default" workflow; omit when the trigger is self-evident
+他スキルの本文から呼び出すスキルは `disable-model-invocation: true` を設定しない（Skill ツールからも外れる。[frontmatter と起動制御](#frontmatter-と起動制御)を参照）。それでも自動発動を抑えたい場合は、フィールドを未設定のまま description を短い 1 文に留めるか、呼び出し元から呼び出し先の `SKILL.md` をファイルパスでリンクする（例: `[callee-skill](../callee-skill/SKILL.md) を読んで...`） — 呼び出し元の Claude は `disable-model-invocation` に関わらずそのファイルを読んで従う。
 
-For an explicit-only skill, one short sentence describing what it does for the user typing `/<name>` is enough. Do
-**not** restate "explicit-only" / "no auto-fire" / 「明示呼び出し専用」 in the description text —
-`disable-model-invocation: true` already conveys that to the matcher. Also drop trigger / non-trigger examples
-(e.g., 「発動: ...」 / 「非発動: ...」): they steer auto-invocation, and the matcher is disabled.
+### ステップ 2: description を書く
 
-### Step 3: remove execution detail
+自動起動するスキルには、目的（短い 1 節）、起動条件（具体的なキーワード例付き）、曖昧さがある場合の非起動条件（起動キーワードが他のスキルや既定のワークフローと重なるもの）を含める。
 
-Every remaining line must help auto-invocation matching. After drafting, delete:
+明示呼び出し専用のスキルの description では、「explicit-only」「no auto-fire」「明示呼び出し専用」の再掲と、起動・非起動の例（「発動: ...」 / 「非発動: ...」）を書かない。
 
-- Implementation steps (verbs describing what the skill does: "creates X", "outputs Y", "performs Z")
-- Output file names, internal phase names, or other post-invocation behavior
-- Effect / outcome statements ("prevents the user from coming back with X", "saves Y rounds") — they describe results,
-  not triggers
-- Restating the purpose in multiple ways
+### ステップ 3: 実行の詳細を削る
 
-Test for each line: "If I deleted this line, would the matcher miss prompts it should catch, or catch prompts it
-shouldn't?" If neither, delete the line.
+下書きの後に次を削る。
 
-Example:
+- 実装のステップ（「X を作成する」「Y を出力する」「Z を実行する」）
+- 出力ファイル名、内部のフェーズ名、その他の起動後の挙動
+- 効果・結果の記述（「ユーザーが X で戻ってくるのを防ぐ」「Y 往復を節約する」）
+- 目的の複数の言い換え
 
-> For change requests ("fix it", "rename", "unify"), consider impact scope, similar issues, and consistency with
-> callers and docs, pinning the interpretation down first when the request is ambiguous. Also covers fix-style
-> instructions issued during feature work or review. Does not trigger for knowledge questions or new creation from
-> scratch.
+各行の判定: 「この行を削ったら、マッチャーは捕まえるべきプロンプトを逃すか、捕まえるべきでないプロンプトを捕まえるか」。どちらでもなければ、その行を削る。
 
-## Auto-Invocation and Explicit Invocation
+例:
 
-Skills auto-invoke on a `description` match; explicit invocation uses `/<name>`. Notes when writing:
+> 変更の依頼（「直して」「リネームして」「統一して」）に対し、影響範囲・同類問題・呼び出し元やドキュメントとの整合性を考慮し、依頼が曖昧なら先に解釈を確定する。機能開発やレビュー中に出る修正系の指示も対象とする。知識を問う質問やゼロからの新規作成では発動しない。
 
-- **Don't call it "slash command"** — that term refers to built-ins (`/login`, `/clear`, `/help`, etc.) and conflicts
-  with skill `/<name>` invocation
-- **Avoid hardcoding the skill's own name** — renames cause drift. In internal docs, write
-  `/<name>` as a placeholder
-- README usage examples may use the concrete name (for copy-pasteable demos)
-- Exception: literal marker strings a skill stamps into generated output (e.g.,
-  `"implement me (generated by sketch-feature skill)"`) keep the concrete name — they identify the generator, and a
-  rename updates them deliberately
+## スキル名の書き方
 
-## Cross-Skill References
+- **「スラッシュコマンド」と呼ばない** — この用語は組み込みコマンド（`/login`、`/clear`、`/help` 等）を指し、スキルの `/<name>` 呼び出しと衝突する
+- **スキル自身の名前をハードコードしない** — 内部ドキュメントではプレースホルダーとして `/<name>` と書く。README の使用例は具体的な名前を使ってよい
+- 例外: スキルが生成出力に刻むリテラルのマーカー文字列（例: `"implement me (generated by sketch-feature skill)"`）は具体的な名前を保ち、リネーム時は意図して更新する
 
-Use these mechanisms to reference other skills:
+## スキル間の参照
 
-- **File reference**: relative-path link like `[asking principles](../fix-well/references/ask-the-user.md)`.
-  Renames are followed by updating the path
-- **`/<name>` invocation**: when describing "call another skill" in a skill's internal docs, write the `/<name>` form
-  or pair it with a file-path link rather than hardcoding a concrete name
+他のスキルは相対パスのファイルリンク（`[asking principles](../fix-well/references/ask-the-user.md)`）か、`/<name>` の形で参照する。
 
-Additional constraints:
+- `claude-home/skills/` 配下のどのファイル（**`description` などの YAML frontmatter を含む**）でも、呼び出し関係か明確なファイル依存がない限り、他のスキルを名前で参照しない。`description` で他のスキルとの起動の境界を表したい場合は、*このスキル*が何で発動し何で発動しないかを書く（例: 「個別箇所の修正指示は発動しない」であり、「(fix-well が優先)」ではない）
 
-- Don't introduce concepts foreign to the skill in the `SKILL.md` summary or body without context
-- In any file under `claude-home/skills/` (`SKILL.md` or supporting `.md`, **including YAML frontmatter such as
-  `description`**), don't reference another skill by name unless there's a call relation or a clear file dependency.
-  When you want a `description` to express a trigger boundary against another skill, describe what *this* skill does
-  and doesn't fire on — don't name the other skill (e.g., 「個別箇所の修正指示は発動しない」, not 「(fix-well
-  が優先)」)
+### 参照の向き: 依存されるスキルは呼び出し元を知らない
 
-### Reference direction: depended-on skills stay caller-agnostic
+他のスキルから依存されるスキルは、自身の `SKILL.md` / `*-mode.md` で呼び出し元を名指ししない。呼び出し元のリストが安定して見える場合も同様である。
 
-A skill that is depended on by other skills must **not** name those callers in its own `SKILL.md` /
-supplementary `*-mode.md`. Caller lists rot every time a new caller appears or an existing one is renamed; the caller
-side already links forward, so the depended-on side does not need a mirror reference.
+- ❌ `sketch-feature/SKILL.md` が `kaizen` / `hyper-think` / `import-best-practices` を「自分の references を参照するスキル」として列挙する
+- ✅ 各呼び出し元が自身のファイルから `sketch-feature/references/*.md` へリンクし、`sketch-feature` は呼び出し元を知らないままにする
 
-- ❌ Bad — `sketch-feature/SKILL.md` lists `kaizen` / `hyper-think` / `import-best-practices` as "skills that consult my references"
-- ✅ Good — each caller links to `sketch-feature/references/*.md` from its own files; `sketch-feature` stays caller-agnostic
+### `references/*.md` の相互参照は明示的に許可する
 
-Apply this even when the caller list looks stable. The goal is that a depended-on skill can be invoked, replaced, or
-copied into another project without dragging in caller assumptions.
+`references/*.md` は 1 ファイル 1 関心ごとで管理し、それを対象とするスキル間の参照は、実行時の呼び出しの向きに関わらず許可する。上記の「呼び出し元を知らない」ルールは `SKILL.md` / `*-mode.md` の本文にだけ適用する。
 
-### `references/*.md` cross-references are explicitly allowed
+- ✅ `hyper-think/review-mode.md` → `sketch-feature/references/derive-perspectives.md`
+- ✅ `kaizen/SKILL.md` の本文 → `sketch-feature/references/verification-strategy.md`
+- ❌ `kaizen/SKILL.md` の本文 → `sketch-feature/SKILL.md` の本文（入口の結合）
 
-`references/*.md` files manage **one concern per file** and are designed to be shared. Cross-skill references that
-target `references/*.md` are allowed regardless of the runtime call direction — this is the intended sharing
-mechanism for shared references.
+### 共有ステップの参照は呼び出し元の優先を明記する
 
-- ✅ `hyper-think/review-mode.md` → `sketch-feature/references/derive-perspectives.md` (reference reuse, not entry-point call)
-- ✅ `kaizen/SKILL.md` body → `sketch-feature/references/verification-strategy.md` (reference reuse, not entry-point call)
-- ❌ `kaizen/SKILL.md` body → `sketch-feature/SKILL.md` body (entry-point coupling, not a reference share)
+複数のスキルがフローの同じ時点で実行するステップ（レビュー、コミット、報告）を記述する `references/*.md` には、そのステップをすでに実行するフェーズからも到達しうる。こうしたファイルは冒頭で、いずれかのフェーズの一部として呼ばれた場合は呼び出し元の方針が優先すると述べる。例は `fix-well/references/finish-changes.md` である。
 
-The single-concern-per-file structure makes `references/*.md` stable link targets. The "stay caller-agnostic at
-the entry point" rule above still applies to `SKILL.md` / `*-mode.md` bodies.
+## レビューチェックリスト
 
-### A shared step reference states caller precedence
+PR の編集・レビュー時に使う。各行はチェック可能な `Aspect → Check` 項目である。
 
-A `references/*.md` describing a step several skills run at the same point in their flow (review, commit, report)
-is also reachable from a phase that already performs that step — a review phase whose fix step links the same file
-re-enters review. Such a file opens by naming which policy wins: the caller's, when it is invoked as part of one.
-`fix-well/references/finish-changes.md` is the example — the skills that review before their gate reach it through
-`fix-well`'s own flow, so it states that a caller's review and approval policy takes precedence.
-
-## Review Checklist
-
-When editing or reviewing PRs. Each row below is a checkable `Aspect → Check` item, so a change can be
-confirmed pass/fail:
-
-| Aspect                     | Check                                                                                                                           |
+| 観点                       | チェック                                                                                                                        |
 |----------------------------|---------------------------------------------------------------------------------------------------------------------------------|
-| Frontmatter                | No `tools` / `allowed-tools` slipped in                                                                                         |
-| Self-references            | The skill's own name is not hardcoded in its internal docs, bar a delegation prompt's `references/procedure.md` path and a literal marker it stamps into generated output |
-| Reference direction        | Depended-on skills don't name their callers in `SKILL.md` / `*-mode.md`; `references/*.md` cross-refs are OK in both ways       |
-| `description`              | (1) auto / explicit-only / unattended-reachable decided; (2) purpose + trigger only, no execution detail; (3) non-trigger added when ambiguity exists |
-| Flow gates                 | Confirmation points earn their place via multi-round correction cost or irreversibility; otherwise fix-afterward                |
-| Gate segmentation          | A flow with multiple always-stop gates splits one skill per segment, each with a 再開 section naming the artifacts it reads      |
-| Delegation target          | An orchestrator's delegation prompt points at a worker `references/procedure.md`, not at its own `SKILL.md`                      |
-| Delegation prompt          | The prompt carries input, procedure path, boundaries, completion condition, and what to leave out of the report                  |
-| Unattended invocation      | A skill reachable with no user typing carries no `disable-model-invocation` and sets `disallowed-tools: AskUserQuestion`         |
-| Unattended scheduling      | A pass reading local state starts from a local scheduler, and a `claude -p` call passes `--permission-mode`                      |
-| Terminology                | "Slash command" used only for built-ins, not for skill `/<name>`                                                                |
-| Impact scope               | When renaming identifiers / paths, references (links, examples, other skills) follow                                            |
-| Rule application           | Relevant `claude-home/rules/*.instructions.md` and `claude-home/references/*.md` are applied to the edit itself                         |
-| Skill isolation            | No file-path link from skill assets to `claude-home/rules/*` or `claude-home/references/*`; concept-name references used instead        |
-| Reference dedup            | A `claude-home/references/*` linked from a rule adds examples / tables / edge-case rulings, not a restatement of the rule's always-loaded principle |
-| Rule verifiability         | Each new/edited `claude-home/rules/*` constraint is a scannable signature (→ 確認 → 直す) or is split into policy + self-review; no vague aspiration left as the operative rule |
-| Shared step reference      | A `references/*.md` naming a flow step reachable from a phase that already runs it opens by saying which policy wins |
-| Convention verifiability   | A convention added to this guide is checkable (signature / `Aspect → Check` / grep) with a matching row here — not a prose-only aspiration |
+| frontmatter                | `tools` / `allowed-tools` が紛れ込んでいない                                                                                    |
+| 自己参照                   | スキル自身の名前が内部ドキュメントにハードコードされていない。委譲プロンプトの `references/procedure.md` のパスと、生成出力に刻むリテラルのマーカーは除く |
+| 参照の向き                 | 依存されるスキルが `SKILL.md` / `*-mode.md` で呼び出し元を名指ししていない。`references/*.md` の相互参照はどちらの向きも可       |
+| `description`              | (1) 自動起動 / 明示呼び出し専用 / 無人で到達可能 のいずれかを決めた、(2) 目的と起動条件だけで実行の詳細がない、(3) 曖昧さがある場合に非起動条件を加えた |
+| フローのゲート             | 確認ポイントは、何度もの修正のコストか不可逆性によって正当化されている。そうでなければ事後修正                                  |
+| ヒアリングステップ         | 入力を集めるために `AskUserQuestion` を必須とするフローのステップがない。入力は推定して理解として提示し、フローは `❓` の項目でだけ了承を待って止まる（`grep -rn AskUserQuestion claude-home/skills`） |
+| ゲートによる分割           | 常に止まるゲートを複数持つフローは区間ごとに 1 スキルへ分割され、各スキルは読む成果物を挙げた再開の節を持つ                     |
+| 委譲先                     | 進行役の委譲プロンプトは、自身の `SKILL.md` でなく作業者向けの `references/procedure.md` を指す                                   |
+| 委譲プロンプト             | プロンプトが入力、手順のパス、境界、完了条件、報告から外すものを含む                                                             |
+| 作業者の入口               | 作業者が条件付きで読む補足ファイルは `references/procedure.md` に条件とともに列挙され、作業者向けの補足ファイルが進行役向けのファイル（`delegation.md`・`human-gate.md` 等）へリンクしていない |
+| スコープ行                 | `references/*.md` が兄弟ファイルを「併用する」と書いていない（`grep -rn '併用する' claude-home/skills/*/references`）            |
+| 無人での起動               | ユーザーの入力なしに到達しうるスキルは `disable-model-invocation` を持たず、`disallowed-tools: AskUserQuestion` を設定している     |
+| 無人のスケジューリング     | ローカルの状態を読むパスはローカルのスケジューラから起動し、`claude -p` の呼び出しは `--permission-mode` を渡す                  |
+| 用語                       | 「スラッシュコマンド」は組み込みコマンドにだけ使い、スキルの `/<name>` には使わない                                             |
+| スキルの分離               | スキルの資産から `claude-home/rules/*` や `claude-home/references/*` へのファイルパスのリンクがなく、代わりに概念名で参照している        |
+| reference の重複排除       | ルールからリンクされる `claude-home/references/*` は例・表・境界事例の判定を加えており、ルールの常に読み込まれる原則を再掲していない |
+| フックの走査範囲           | 助言フックは、要注意語を既に含むファイルへの、要注意語を含まない書き込みで報告しない。ファイルの状態を見るフックは、同じセッションで同じ対象を 2 度報告しない |
+| ルールの検証可能性         | 新規・編集した `claude-home/rules/*` の制約は走査可能なシグネチャ（→ 確認 → 直す）であるか、方針とセルフレビューに分けてある。曖昧な願望が実効ルールとして残っていない |
+| 共有ステップの参照         | すでにそれを実行するフェーズから到達しうるフローのステップを挙げる `references/*.md` は、冒頭でどの方針が優先するかを述べる |
+| 規約の検証可能性           | 本ガイドに加えた規約はチェック可能であり（シグネチャ / `Aspect → Check` / grep）、ここに対応する行がある — 文章だけの願望ではない |
+| 規約の新規性               | 本ガイドに加えた記述は Claude Code の公式ドキュメントや分野の常識から導けない（このリポジトリの決定か、検証済みの挙動 ✅） |
+| ロングテールの採否         | 観点ファイルに足した項目は、その欠陥を仕込んだサンプルを参照なしのサブエージェントがレビューして挙げなかったもの。削った項目は挙げたもの |
+| コードスニペット           | 数行を超える `references/*.md` のスニペットは扱わない経路の行で終わり、PR に scratch モジュールで実行した旨（並行コードはレースディテクタ付き）が書かれている |
+| 出力テンプレートの枠       | スキルの出力形式で固定の選択肢を取る枠はすべて、データなし・該当なしを含めて全値が本文で定義されている |
+| 途中の書き出し             | スキルのフロー内の「書き出す・列挙する」指示はそれぞれ行き先（出力の枠、または応答に含めない作業材料）を示している |
+| カタログ全体のルール       | カタログの全項目に適用するルールは、1 つの項目の中でなく、フローか共通の節に置かれている |
+| 件数の下限と閾値           | 評価・分析の指示に件数の下限がなく、判定条件はエージェントが数えられない量に依らない（`grep -rnE -e '最低 ?[0-9]' -e '少なくとも ?[0-9]' -e '[0-9] ?[個つ件]以上' claude-home/skills claude-home/agents` のヒットを読み、下限は発散の指示だけ） |
+| 手順の適用対象             | ルールの、書き出し・一覧の提示・別エージェントの起動を求めるチェックは、対象とする成果物の種類を明記している |
+| 試行                       | フローや出力形式の変更は、新しいサブエージェントが 2〜3 個のサンプル入力（1 つはスキルの前提に反するもの）に適用し、出力を比較した。試行プロンプトは出力だけを求める |
+| 除去試行                   | スキル・エージェント定義に足した指示と、削除を検討して残した指示について、その指示を外した版を同じサンプル入力に掛けた比較結果がある |
 
-## Runtime Placement (dev container)
+## 実行時の配置 (dev container)
 
-How tracked `claude-home/` assets reach Claude Code at runtime, and the authoring rule that follows.
+- `CLAUDE_CONFIG_DIR` はユーザーレベルの設定ディレクトリ全体の場所を変える ✅。dev container は `claude-home/` を `~/.claude` にバインドマウントする（`.devcontainer/docker-compose.yml`）。下流のリポジトリはリポジトリごとのコピーを必要とせず、実行時の変更はチェックアウトに反映される。そこにある実行時の状態は `.gitignore` により追跡外に保つ
+- git worktree は独自の `.claude` を必要とせず、`claude-home/bin/worktree` はチェックアウトの `claude-home` に手を加えない。追跡されたものをシンボリックリンクで置き換えると、git はディレクトリ全体を削除済みと報告し、編集はリンク先のブランチへ流れる ✅
+- worktree の `claude-home/` への編集は `~/.claude` に届かず、マウント元は dev container を起動したチェックアウトである ✅。worktree で編集したスキルを試行するときは、プロンプトで worktree 内のパスを指す（委譲プロンプトの `~/.claude/skills/...` も読み替える）
+- `claude-home/settings.json` のコマンドパス（フック、statusline）は設定ディレクトリを `"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/..."` と書く ✅ — リテラルの `~/.claude` は `$HOME` から解決され、場所を変えた設定ディレクトリを外す
+- `claude-home/` の内容中のパス参照では、`~/.claude/...` は共有の実行時の場所を、`.claude/...` はリポジトリツリー内のファイルを指す。チェック: `grep -rn '.claude/' claude-home --include='*.md'` のヒットのうち `~/` 接頭辞を持たないものは、リポジトリツリーを指す
 
-- Claude Code auto-loads user-level assets from `~/.claude` (`CLAUDE.md`, `rules/`, `skills/`, `agents/`,
-  `commands/`, `output-styles/`, `settings.json`) in every project; `CLAUDE_CONFIG_DIR` relocates the whole
-  directory ✅. The dev container bind-mounts this template's `claude-home/` at `~/.claude`
-  (`.devcontainer/docker-compose.yml`), so downstream repos need no per-repo copy and runtime
-  changes land in the checkout; runtime state there stays untracked via `.gitignore`.
-- A git worktree needs no `.claude` of its own — user-level `~/.claude` reaches it too, so
-  `claude-home/bin/worktree` leaves the checkout's `claude-home` untouched. A symlink displacing a tracked one
-  would make git report the whole directory as deleted and route edits to the link target's branch ✅
-- `claude-home/settings.json` command paths (hooks, statusline) are run through a shell, so they name the
-  config dir as `"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/..."` ✅ — a literal `~/.claude` resolves from `$HOME`
-  and misses a relocated config dir.
-- Path references in `claude-home/` content distinguish the two locations: `~/.claude/...` names the shared
-  runtime location; `.claude/...` names files in a repo tree. Check: each
-  hit of `grep -rn '.claude/' claude-home --include='*.md'` without the `~/` prefix means a repo tree, not the
-  runtime location.
+dev container のアーキテクチャ（ネットワーク、ssh アクセス、ローカルの feature）は `.devcontainer/CLAUDE.md` とそのサブディレクトリの `CLAUDE.md` に記載している。
 
-Dev-container architecture (networking, ssh access, local features) is documented in
-`.devcontainer/CLAUDE.md` and its subdirectory `CLAUDE.md` files.
+## 検証
 
-## Verification
+新しい frontmatter のフィールドやツールを採用するときは、web fetch で Claude Code の公式ドキュメントと照合し、確認できない項目に `❓` を付ける（`import-best-practices` スキルがドキュメントのマップをキャッシュしている）。
 
-When adopting new frontmatter fields or tools, verify against the official Claude Code docs via web fetch and mark
-unverifiable items with `❓` (the `import-best-practices` skill caches the docs map).
+スキルのフローや出力形式の変更は試行で検証する。新しいサブエージェントが `SKILL.md` をパスで読み、scratchpad 配下の 2〜3 個のサンプル入力に適用する。そのうち 1 つはスキルの前提に反するものとする。実行間で異なる値・形式・順序がないか出力を比較する — 差異は、出力を確定させていない指示を示す。各サブエージェントには出力だけを求める。「頭の中だけで」何をしたかや、どこで迷ったかも尋ねるプロンプトは、推論抽出のセーフガードで止められることがある ✅。
 
-## Related Files
-
-- `claude-home/skills/*/SKILL.md`: examples of skill bodies
+スキル・エージェント定義に指示を足す判断と、削除を検討した指示を残す判断にも試行を使う。その指示を外した版を同じサンプル入力に掛け、出力に差が出なければ足さない（既存の指示なら外す）。エージェント定義の 40 行の原理表を 1 段落に置き換えた版は、同じテーマで原理を正しく挙げ、着想の数も減らなかった ✅。発散・所感のように実行間で揃うことを求めない出力では、実行間の差異を指示の不足として扱わない。

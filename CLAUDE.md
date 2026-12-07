@@ -1,20 +1,14 @@
-# Jumpstarter (Development Instructions for This Template Repository)
+# Jumpstarter（このテンプレートリポジトリ自体の開発指示）
 
-Development guide for this template repository itself. The edit target is `claude-home/`; authoring
-conventions live in
-[docs/development/authoring-guide.md](docs/development/authoring-guide.md).
+このテンプレートリポジトリ自体の開発ガイド。編集対象は `claude-home/` で、記述規約は
+[docs/development/authoring-guide.md](docs/development/authoring-guide.md) にある。
 
-## Language
+## 言語
 
-Markdown under `claude-home/` and `bin/README.md` is Japanese; shell scripts carry English comments. The root
-`CLAUDE.md`, `.devcontainer/**/CLAUDE.md`, and `docs/development/*.md` are English.
+Markdown は日本語で書く。ただし `README.md` は英語で、日本語版は `README.ja.md`。シェルスクリプト・設定ファイルのコメントは英語。
 
-## Conventions
+## 規約
 
-- `claude-home/rules/*.instructions.md` apply to every file in this repository, including `claude-home/`
-  itself and the rule files.
-- `claude-home/` is mounted as user-level `~/.claude` in the dev container — edits take effect in live
-  sessions.
-- When a session surfaces a convention meant to apply beyond the current edit (a frontmatter rule,
-  authoring pattern, or verified gotcha), append it to the authoring guide so future sessions don't
-  re-derive it.
+- `claude-home/rules/*.instructions.md` は、`claude-home/` 自体やルールファイルも含め、このリポジトリのすべてのファイルに適用する。
+- `claude-home/` は dev container 内でユーザーレベルの `~/.claude` としてマウントされる。編集は実行中のセッションにすぐ反映される。
+- 今回の編集を超えて適用すべき規約（frontmatter のルール、記述パターン、検証済みの落とし穴）がセッション中に見つかったら、後のセッションが導き直さずに済むよう authoring guide に追記する。

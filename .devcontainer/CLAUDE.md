@@ -1,7 +1,6 @@
 # Dev Container
 
-Two docker-compose services isolate agent egress; mounts and their rationale are documented per line in
-[docker-compose.yml](docker-compose.yml).
+2 つの docker-compose サービスでエージェントの egress を隔離する。マウントとその理由は[docker-compose.yml](docker-compose.yml) に行ごとに書いてある。
 
 ```mermaid
 graph LR
@@ -12,15 +11,10 @@ graph LR
     G --> I((internet))
 ```
 
-- `workspace` — the container the agent develops in; attached only to the `internal` network, so all
-  egress goes through the gateway even for root.
-- `gateway` — squid; deny-by-default, passing only the domains in
-  [gateway/acl/allowed-domains.acl](gateway/acl/allowed-domains.acl).
-- Isolation covers network egress only — the mounted repo directories stay read/write.
+- `workspace` — エージェントが開発するコンテナ。`internal` ネットワークにだけ接続するので、root であってもすべての egress が gateway を通る。
+- `gateway` — squid。既定で拒否し、[gateway/acl/allowed-domains.acl](gateway/acl/allowed-domains.acl) のドメインだけを通す。
+- 隔離するのはネットワークの egress だけで、マウントしたリポジトリのディレクトリは読み書きできる。
 
-## SSH Access
+## SSH アクセス
 
-No port is published (a service only on an `internal: true` network gets no working published ports).
-Each connection runs `docker exec ... sshd -i` from the host: inetd mode serves one connection over
-stdio and rereads `sshd_config` per connection. Host keys and `/run/sshd` come from the openssh-server
-package at image build and survive restarts (`/run` is not a tmpfs in containers).
+ポートは公開しない（`internal: true` のネットワークにだけ属するサービスでは、公開ポートが機能しない）。接続ごとにホストから `docker exec ... sshd -i` を実行する。inetd モードは stdio 越しに 1 接続を処理し、接続ごとに `sshd_config` を読み直す。ホスト鍵と `/run/sshd` はイメージのビルド時に openssh-server パッケージから作られ、再起動後も残る（コンテナ内の `/run` は tmpfs ではない）。

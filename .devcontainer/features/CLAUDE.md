@@ -1,6 +1,3 @@
-# Local Dev Container Features
+# ローカルの Dev Container Feature
 
-Each subdirectory is a devcontainer feature (`devcontainer-feature.json` + `install.sh`), referenced from
-`devcontainer.json` as `./features/<name>`. Features are the cross-repo reuse unit: consuming repos copy
-the feature directory (nothing is published to a registry), so `install.sh` must not depend on this
-repo's workspace image.
+各サブディレクトリが devcontainer feature（`devcontainer-feature.json` + `install.sh`）で、`devcontainer.json` から `./features/<name>` として参照する。feature はリポジトリをまたいだ再利用の単位で、利用側のリポジトリは feature のディレクトリをコピーする（レジストリには公開しない）。そのため `install.sh` はこのリポジトリの workspace イメージに依存してはならない。

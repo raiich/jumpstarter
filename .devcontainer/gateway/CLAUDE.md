@@ -1,7 +1,3 @@
 # Egress Gateway
 
-Squid, the only bridge from the internal network to the internet. Deny-by-default: only the domains in
-[acl/allowed-domains.acl](acl/allowed-domains.acl) and the gitignored `acl/allowed-domains.local.acl` (personal
-additions, same format) pass — the tracked file's header documents the format, how changes take
-effect, and how to see denied requests. Image builds (including feature installers) run on the host
-build network and are not filtered here.
+Squid。internal ネットワークからインターネットへの唯一の橋渡し。既定で拒否し、[acl/allowed-domains.acl](acl/allowed-domains.acl) と gitignore された `acl/allowed-domains.local.acl`（個人用の追加分。書式は同じ）のドメインだけを通す。書式・変更の反映方法・拒否されたリクエストの確認方法は追跡対象ファイルのヘッダーに書いてある。イメージのビルド（feature のインストーラーを含む）はホストのビルドネットワークで動くので、ここではフィルタされない。

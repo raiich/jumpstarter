@@ -1,6 +1,3 @@
-# Workspace Image
+# Workspace イメージ
 
-Dockerfile for the container the agent develops in. It stays minimal: toolchains and tools come in as
-`devcontainer.json` features. Before adding a layer here, prefer a local feature — this Dockerfile
-reaches only this repo's container, while features are copyable into other repos (see
-[../features/CLAUDE.md](../features/CLAUDE.md)).
+エージェントが開発するコンテナの Dockerfile。最小限に保ち、ツールチェーンとツールは `devcontainer.json` の feature として入れる。ここにレイヤーを足す前に、ローカルの feature を検討する。この Dockerfile が届くのはこのリポジトリのコンテナだけだが、feature は他のリポジトリへコピーできる（[../features/CLAUDE.md](../features/CLAUDE.md) を参照）。

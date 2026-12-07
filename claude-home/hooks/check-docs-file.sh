@@ -41,6 +41,23 @@ case $(jq -r '.tool_name' <<<"$input" 2>/dev/null) in
 esac
 [ -n "$hits" ] || exit 0
 
+# Each path is reported once per session: a file that stays untracked while it
+# is edited again would otherwise repeat the same report on every call. The
+# state is keyed by session, so a later session reports the path again. A
+# payload without session_id (a manual run) is always reported.
+session=$(jq -r '.session_id // empty' <<<"$input" 2>/dev/null)
+if [ -n "$session" ]; then
+  git_dir=$(git -C "$top" rev-parse --absolute-git-dir 2>/dev/null) || exit 0
+  reported="$git_dir/docs-file-check.reported"
+  keyed=$(awk -v s="$session" '{ print s "\t" $0 }' <<<"$hits")
+  if [ -s "$reported" ]; then
+    keyed=$(grep -vxFf "$reported" <<<"$keyed" || true)
+  fi
+  [ -n "$keyed" ] || exit 0
+  printf '%s\n' "$keyed" >> "$reported" 2>/dev/null || true
+  hits=$(cut -f2- <<<"$keyed")
+fi
+
 printf 'docs-file-check: untracked file under docs/, %s. A docs/ file holds only
 what has no home in code or config: a procedure a human runs by hand (steps that
 need permissions or credentials an agent cannot hold), a convention governing

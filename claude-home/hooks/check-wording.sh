@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# PostToolUse(Write|Edit) hook: flag reconsider-worthy words in the edited file
-# against references/writing-word-check.md. Advisory — exit 2 reports, not a block.
+# PostToolUse(Write|Edit) hook: flag reconsider-worthy words in the text this
+# call wrote, against references/writing-word-check.md. Advisory — exit 2
+# reports, not a block.
 set -euo pipefail
 
 list="$(dirname "${BASH_SOURCE[0]}")/../references/writing-word-check.md"
-file=$(jq -r '.tool_input.file_path // empty')
+input=$(cat)
+file=$(jq -r '.tool_input.file_path // empty' <<<"$input")
 
 # Skip a non-regular path (empty / dir): not a file we check. A missing $list
 # is left to fail loudly in awk below, which names the path.
@@ -15,7 +17,14 @@ case "$file" in
   */references/writing-word-check.md|*/rules/writing-style.instructions.md) exit 0 ;;
 esac
 
-content=$(<"$file")
+# Only the text this call wrote is scanned (Edit: new_string, Write: content).
+# A payload that carries neither key is the manual run after an edit applied
+# through Bash, and scans the file.
+if jq -e '.tool_input | has("new_string") or has("content")' <<<"$input" >/dev/null; then
+  content=$(jq -r '.tool_input | .new_string // .content // ""' <<<"$input")
+else
+  content=$(<"$file")
+fi
 
 # Each list line is `pattern ::: message`, grouped in ```exact / ```regex blocks.
 scan() {  # $1 = block tag, $2 = grep flag (-F | -E)
